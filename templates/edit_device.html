@@ -1,129 +1,210 @@
-{% extends "base.html" %}
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kontrollka PRO — Edit {{ device.name }}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: { colors: {
+    primary: '#3b82f6',
+    dark: { bg: '#0f172a', card: '#1e293b', border: '#334155', text: '#e2e8f0', muted: '#94a3b8' }
+  }}}
+}
+</script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  .sidebar-link { transition: all 0.15s ease; }
+  .sidebar-link:hover { background: rgba(59, 130, 246, 0.1); }
+  .sidebar-link.active { background: rgba(59, 130, 246, 0.15); border-left: 3px solid #3b82f6; }
+  .btn { transition: all 0.15s ease; }
+  .form-input { transition: border-color 0.15s ease; }
+  .form-input:focus { border-color: #3b82f6; outline: none; }
+</style>
+</head>
+<body class="bg-dark-bg text-dark-text min-h-screen">
 
-{% block title %}Редактирование {{ device.name }}{% endblock %}
+<script>window.CURRENT_DEVICE_TYPE = '{{ device.device_type }}';</script>
 
-{% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2>✏️ Редактирование устройства</h2>
+<header class="bg-dark-card border-b border-dark-border sticky top-0 z-50">
+  <div class="flex items-center justify-between px-6 py-3">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      </div>
+      <span class="text-lg font-semibold">Kontrollka PRO</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <button class="relative p-2 hover:bg-dark-bg rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span></button>
+      <div class="flex items-center gap-2 cursor-pointer hover:bg-dark-bg rounded-lg px-3 py-1.5">
+        <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-medium">A</div>
+        <span class="text-sm font-medium">{{ session.get('username','Admin') }}</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="flex">
+  <aside class="w-64 bg-dark-card border-r border-dark-border min-h-[calc(100vh-65px)]">
+    <nav class="py-4">
+      <a href="/" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>Dashboard</a>
+      <a href="/devices" class="sidebar-link active flex items-center gap-3 px-6 py-2.5 text-sm"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>Devices</a>
+      <a href="#" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>Sites</a>
+      <a href="/scripts" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>Scripts</a>
+      <a href="/ansible" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>Ansible</a>
+    </nav>
+    <div class="border-t border-dark-border mt-4 pt-4">
+      <a href="#" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Settings</a>
+      <a href="/logout" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>Log out</a>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-8">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold">Edit Device: {{ device.name }}</h1>
+        <p class="text-sm text-dark-muted mt-1">IP: {{ device.host }} • {{ device.device_type|vendor }}</p>
+      </div>
+      <a href="/devices" class="text-sm text-dark-muted hover:text-primary flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+        Back to Devices
+      </a>
     </div>
 
-    <form method="POST" action="/device/{{ device.id }}/update" style="max-width: 600px;">
-        <div class="form-group">
-            <label>Имя устройства:</label>
-            <input type="text" name="name" class="form-control" value="{{ device.name }}" required>
+    <div class="bg-dark-card border border-dark-border rounded-xl p-6 max-w-3xl">
+      <form method="POST" action="/device/{{ device.id }}/update" class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">Name *</label>
+            <input type="text" name="name" value="{{ device.name }}" required class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">IP Address *</label>
+            <input type="text" name="host" value="{{ device.host }}" required class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+          </div>
         </div>
 
-        <div class="form-group">
-            <label>IP адрес:</label>
-            <input type="text" name="host" class="form-control" value="{{ device.host }}" required>
-        </div>
-
-        <div class="form-group">
-            <label>Тип устройства</label>
-            <select id="deviceType" name="device_type" class="form-control">
-                <optgroup label="Cisco">
-                    <option value="cisco_ios" {% if device.device_type == 'cisco_ios' %}selected{% endif %}>Cisco IOS / IOS-XE</option>
-                    <option value="cisco_nxos" {% if device.device_type == 'cisco_nxos' %}selected{% endif %}>Cisco NX-OS</option>
-                    <option value="cisco_xr" {% if device.device_type == 'cisco_xr' %}selected{% endif %}>Cisco IOS-XR</option>
-                    <option value="cisco_asa" {% if device.device_type == 'cisco_asa' %}selected{% endif %}>Cisco ASA</option>
-                </optgroup>
-                <optgroup label="Huawei">
-                    <option value="huawei" {% if device.device_type == 'huawei' %}selected{% endif %}>Huawei VRP</option>
-                    <option value="huawei_vrpv8" {% if device.device_type == 'huawei_vrpv8' %}selected{% endif %}>Huawei CE / VRPv8</option>
-                    <option value="huawei_olt" {% if device.device_type == 'huawei_olt' %}selected{% endif %}>Huawei OLT</option>
-                </optgroup>
-                <optgroup label="Juniper">
-                    <option value="juniper" {% if device.device_type == 'juniper' %}selected{% endif %}>Juniper JunOS</option>
-                </optgroup>
-                <optgroup label="Arista">
-                    <option value="arista_eos" {% if device.device_type == 'arista_eos' %}selected{% endif %}>Arista EOS</option>
-                </optgroup>
-                <optgroup label="HP / Aruba">
-                    <option value="hp_procurve" {% if device.device_type == 'hp_procurve' %}selected{% endif %}>HP ProCurve</option>
-                    <option value="hp_comware" {% if device.device_type == 'hp_comware' %}selected{% endif %}>HP Comware</option>
-                    <option value="aruba_os" {% if device.device_type == 'aruba_os' %}selected{% endif %}>ArubaOS</option>
-                </optgroup>
-                <optgroup label="Dell">
-                    <option value="dell_force10" {% if device.device_type == 'dell_force10' %}selected{% endif %}>Dell Force10 / OS9</option>
-                    <option value="dell_os10" {% if device.device_type == 'dell_os10' %}selected{% endif %}>Dell OS10</option>
-                    <option value="dell_powerconnect" {% if device.device_type == 'dell_powerconnect' %}selected{% endif %}>Dell PowerConnect</option>
-                </optgroup>
-                <optgroup label="Extreme">
-                    <option value="extreme_exos" {% if device.device_type == 'extreme_exos' %}selected{% endif %}>Extreme EXOS</option>
-                    <option value="extreme_ers" {% if device.device_type == 'extreme_ers' %}selected{% endif %}>Extreme ERS</option>
-                    <option value="extreme_nos" {% if device.device_type == 'extreme_nos' %}selected{% endif %}>Extreme NOS</option>
-                </optgroup>
-                <optgroup label="Fortinet">
-                    <option value="fortinet" {% if device.device_type == 'fortinet' %}selected{% endif %}>FortiGate</option>
-                </optgroup>
-                <optgroup label="Alcatel / Nokia">
-                    <option value="alcatel_sros" {% if device.device_type == 'alcatel_sros' %}selected{% endif %}>Nokia SR-OS</option>
-                </optgroup>
-                <optgroup label="Brocade / Ruckus">
-                    <option value="brocade_fastiron" {% if device.device_type == 'brocade_fastiron' %}selected{% endif %}>Brocade FastIron</option>
-                    <option value="brocade_netiron" {% if device.device_type == 'brocade_netiron' %}selected{% endif %}>Brocade NetIron</option>
-                </optgroup>
-                <optgroup label="Eltex">
-                    <option value="eltex" {% if device.device_type == 'eltex' %}selected{% endif %}>Eltex ESP</option>
-                    <option value="eltex_esr" {% if device.device_type == 'eltex_esr' %}selected{% endif %}>Eltex ESR</option>
-                </optgroup>
-                <optgroup label="Linux / Generic">
-                    <option value="linux" {% if device.device_type == 'linux' %}selected{% endif %}>Linux / Unix (SSH)</option>
-                    <option value="generic_termserver" {% if device.device_type == 'generic_termserver' %}selected{% endif %}>Generic Terminal Server</option>
-                </optgroup>
+        <!-- COMBOBOX: Device Type -->
+        <div>
+          <label class="block text-xs text-dark-muted mb-1">Device Type</label>
+          <div class="relative" id="deviceTypePicker">
+            <input type="text" id="deviceTypeInput" autocomplete="off"
+                   placeholder="Поиск типа устройства (cisco, huawei, vyos, fortinet...)"
+                   class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm">
+            <svg class="w-4 h-4 text-dark-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            <div id="deviceTypeDropdown" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-dark-card border border-dark-border rounded-lg shadow-2xl"></div>
+            <select name="device_type" id="deviceType" class="hidden">
+              <option value="{{ device.device_type }}" selected>{{ device.device_type }}</option>
             </select>
+          </div>
         </div>
 
-        <div class="form-group">
-            <label>Порт SSH:</label>
-            <input type="number" name="port" class="form-control" value="{{ device.port }}">
-        </div>
-
-        <div class="form-group">
-            <label>Описание:</label>
-            <input type="text" name="description" class="form-control" value="{{ device.description or '' }}">
-        </div>
-
-        <div class="form-group">
-            <label>Назначение:</label>
-            <select name="purpose" class="form-control">
-                <option value="router" {% if device.purpose == 'router' %}selected{% endif %}>Роутер</option>
-                <option value="switch" {% if device.purpose == 'switch' %}selected{% endif %}>Коммутатор</option>
-                <option value="firewall" {% if device.purpose == 'firewall' %}selected{% endif %}>Файрвол</option>
-                <option value="server" {% if device.purpose == 'server' %}selected{% endif %}>Сервер</option>
+        <div class="grid grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">SSH Port</label>
+            <input type="number" name="port" value="{{ device.port or 22 }}" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">Purpose</label>
+            <select name="purpose" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+              <option value="router" {% if device.purpose == 'router' %}selected{% endif %}>Router</option>
+              <option value="switch" {% if device.purpose == 'switch' %}selected{% endif %}>Switch</option>
+              <option value="firewall" {% if device.purpose == 'firewall' %}selected{% endif %}>Firewall</option>
+              <option value="server" {% if device.purpose == 'server' %}selected{% endif %}>Server</option>
             </select>
-        </div>
-
-        <div class="form-group">
-            <label>SNMP версия</label>
-            <select name="snmp_version" class="form-control">
-                <option value="v2c" {% if device.snmp_version == 'v2c' %}selected{% endif %}>SNMP v2c</option>
-                <option value="v3" {% if device.snmp_version == 'v3' %}selected{% endif %}>SNMP v3</option>
-                <option value="v1" {% if device.snmp_version == 'v1' %}selected{% endif %}>SNMP v1</option>
+          </div>
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">SNMP Version</label>
+            <select name="snmp_version" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+              <option value="v2c" {% if device.snmp_version == 'v2c' or not device.snmp_version %}selected{% endif %}>SNMP v2c</option>
+              <option value="v3" {% if device.snmp_version == 'v3' %}selected{% endif %}>SNMP v3</option>
+              <option value="v1" {% if device.snmp_version == 'v1' %}selected{% endif %}>SNMP v1</option>
             </select>
+          </div>
         </div>
 
-        <div class="card mt-3">
-            <div class="card-header">Дополнительные настройки</div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-3">
-                        <label>Группа (Ansible)</label>
-                        <input type="text" name="group" class="form-control" value="{{ device.group or '' }}" placeholder="например: routers, switches">
-                    </div>
-                    <div class="col-md-3">
-                        <label>Площадка</label>
-                        <input type="text" name="site" class="form-control" value="{{ device.site or '' }}" placeholder="например: DC1, Office, M9">
-                    </div>
-                </div>
-            </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">Group (Ansible)</label>
+            <input type="text" name="group" value="{{ device.group or '' }}" placeholder="e.g. routers, switches" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-xs text-dark-muted mb-1">Site</label>
+            <input type="text" name="site" value="{{ device.site or '' }}" placeholder="e.g. DC1, Office" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
+          </div>
         </div>
 
-        <div style="display: flex; gap: 0.5rem;">
-            <button type="submit" class="btn btn-success">💾 Сохранить</button>
-            <a href="/" class="btn btn-secondary">Отмена</a>
+        <div>
+          <label class="block text-xs text-dark-muted mb-1">Description</label>
+          <input type="text" name="description" value="{{ device.description or '' }}" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2">
         </div>
-    </form>
+
+        <div class="flex gap-3 pt-4 border-t border-dark-border">
+          <button type="submit" class="bg-primary hover:bg-blue-600 text-white px-6 py-2 rounded-lg font-medium btn">Save Changes</button>
+          <a href="/devices" class="px-6 py-2 rounded-lg border border-dark-border hover:bg-dark-border text-dark-muted btn">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </main>
 </div>
-{% endblock %}
+
+<script>
+// ===== COMBOBOX: Device Type Picker =====
+let NETMIKO_TYPES = null;
+let DEVICE_TYPES = [];
+
+function loadDeviceTypes(){
+  if (NETMIKO_TYPES) return Promise.resolve();
+  return fetch('/api/device-types').then(r=>r.json()).then(d=>{
+    NETMIKO_TYPES = d;
+    DEVICE_TYPES = d.ssh.map(dt => ({ value: dt, label: dt, vendor: dt.split('_')[0] }));
+    const sel = document.getElementById('deviceType');
+    sel.innerHTML = DEVICE_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join('');
+    if (window.CURRENT_DEVICE_TYPE) {
+      sel.value = window.CURRENT_DEVICE_TYPE;
+      const found = DEVICE_TYPES.find(t => t.value === window.CURRENT_DEVICE_TYPE);
+      if (found) document.getElementById('deviceTypeInput').value = found.label;
+    }
+  });
+}
+
+function renderDeviceTypeDropdown(filter=''){
+  const dd = document.getElementById('deviceTypeDropdown');
+  const sel = document.getElementById('deviceType');
+  const q = filter.toLowerCase().trim();
+  const matched = DEVICE_TYPES.filter(t => !q || t.label.includes(q) || t.vendor.includes(q));
+  if (!matched.length){ dd.innerHTML = '<div class="px-3 py-2 text-sm text-dark-muted">Ничего не найдено</div>'; dd.classList.remove('hidden'); return; }
+  const groups = {};
+  matched.forEach(t => { (groups[t.vendor] ||= []).push(t); });
+  dd.innerHTML = Object.keys(groups).sort().map(v =>
+    `<div class="px-3 py-1.5 text-xs font-semibold text-dark-muted uppercase bg-dark-bg/50 sticky top-0">${v}</div>` +
+    groups[v].map(t => {
+      const isSelected = t.value === sel.value;
+      return `<div class="px-3 py-2 text-sm cursor-pointer hover:bg-primary/15 device-type-option ${isSelected ? 'text-primary font-medium' : 'text-dark-text'}" data-value="${t.value}">${t.label}</div>`;
+    }).join('')
+  ).join('');
+  dd.querySelectorAll('.device-type-option').forEach(opt => {
+    opt.addEventListener('click', () => {
+      const val = opt.dataset.value;
+      sel.value = val;
+      document.getElementById('deviceTypeInput').value = val;
+      dd.classList.add('hidden');
+    });
+  });
+  dd.classList.remove('hidden');
+}
+
+function initDeviceTypePicker(){
+  const input = document.getElementById('deviceTypeInput');
+  const dd = document.getElementById('deviceTypeDropdown');
+  input.addEventListener('focus', () => { loadDeviceTypes().then(() => renderDeviceTypeDropdown(input.value)); });
+  input.addEventListener('input', () => renderDeviceTypeDropdown(input.value));
+  document.addEventListener('click', (e) => { if (!document.getElementById('deviceTypePicker').contains(e.target)) dd.classList.add('hidden'); });
+}
+
+document.addEventListener('DOMContentLoaded', initDeviceTypePicker);
+</script>
+</body>
+</html>

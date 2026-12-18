@@ -31,8 +31,8 @@ tailwind.config = {
   .badge-purpose-server { background: #22c55e !important; color: #fff !important; }
   td a[href^="/device/"] { text-decoration: none; color: #3b82f6; font-weight: 500; transition: all 0.2s; }
   td a[href^="/device/"]:hover { color: #2563eb; text-decoration: underline; }
-  .page-btn { min-width: 36px; }
-  .page-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  .form-input { transition: border-color 0.15s ease; }
+  .form-input:focus { border-color: #3b82f6; outline: none; }
 
   /* ===== КАСТОМНЫЕ ЧЕКБОКСЫ ===== */
   input[type="checkbox"].device-checkbox,
@@ -107,7 +107,7 @@ tailwind.config = {
   <main class="flex-1 p-8">
     <div class="flex items-start justify-between mb-6">
       <h1 class="text-2xl font-bold">Devices</h1>
-      <div class="relative w-72"><svg class="w-4 h-4 text-dark-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="searchInput" oninput="filterDevices()" placeholder="Поиск по имени, IP, описанию..." class="w-full bg-dark-bg border border-dark-border rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-primary"></div>
+      <div class="relative w-72"><svg class="w-4 h-4 text-dark-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="searchInput" oninput="filterDevices()" placeholder="Поиск по имени, IP, описанию..." class="form-input w-full bg-dark-bg border border-dark-border rounded-lg pl-9 pr-3 py-2 text-sm"></div>
     </div>
 
     <div class="flex flex-wrap gap-3 mb-5">
@@ -161,7 +161,6 @@ tailwind.config = {
       {% endif %}
     </div>
 
-    <!-- Пагинация -->
     <div class="flex items-center justify-between mt-4 px-1">
       <div class="text-sm text-dark-muted">
         Showing <span id="pageFrom">0</span> to <span id="pageTo">0</span> of <span id="pageTotal">0</span> entries
@@ -176,20 +175,33 @@ tailwind.config = {
   <h3 class="text-lg font-semibold mb-4">➕ Add Device</h3>
   <form id="deviceForm" class="space-y-3 text-sm">
     <div class="grid grid-cols-2 gap-3">
-      <div><label class="block text-xs text-dark-muted mb-1">Name *</label><input id="deviceName" required class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
-      <div><label class="block text-xs text-dark-muted mb-1">IP Address *</label><input id="deviceHost" required class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Name *</label><input id="deviceName" required class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">IP Address *</label><input id="deviceHost" required class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
     </div>
-    <div><label class="block text-xs text-dark-muted mb-1">Device Type</label><select id="deviceType" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="">Loading types...</option></select></div>
+
+    <!-- COMBOBOX: Device Type -->
+    <div>
+      <label class="block text-xs text-dark-muted mb-1">Device Type</label>
+      <div class="relative" id="deviceTypePicker">
+        <input type="text" id="deviceTypeInput" autocomplete="off"
+               placeholder="Поиск типа устройства (cisco, huawei, vyos, fortinet...)"
+               class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm">
+        <svg class="w-4 h-4 text-dark-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        <div id="deviceTypeDropdown" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-dark-card border border-dark-border rounded-lg shadow-2xl"></div>
+        <select id="deviceType" class="hidden"></select>
+      </div>
+    </div>
+
     <div class="grid grid-cols-3 gap-3">
-      <div><label class="block text-xs text-dark-muted mb-1">SSH Port</label><input id="devicePort" type="number" value="22" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
-      <div><label class="block text-xs text-dark-muted mb-1">Purpose</label><select id="devicePurpose" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="router">Router</option><option value="switch">Switch</option><option value="firewall">Firewall</option><option value="server">Server</option></select></div>
-      <div><label class="block text-xs text-dark-muted mb-1">SNMP Version</label><select id="deviceSnmpVersion" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="v2c">SNMP v2c</option><option value="v3">SNMP v3</option><option value="v1">SNMP v1</option></select></div>
+      <div><label class="block text-xs text-dark-muted mb-1">SSH Port</label><input id="devicePort" type="number" value="22" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Purpose</label><select id="devicePurpose" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="router">Router</option><option value="switch">Switch</option><option value="firewall">Firewall</option><option value="server">Server</option></select></div>
+      <div><label class="block text-xs text-dark-muted mb-1">SNMP Version</label><select id="deviceSnmpVersion" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="v2c">SNMP v2c</option><option value="v3">SNMP v3</option><option value="v1">SNMP v1</option></select></div>
     </div>
     <div class="grid grid-cols-2 gap-3">
-      <div><label class="block text-xs text-dark-muted mb-1">Group (Ansible)</label><input id="deviceGroup" placeholder="e.g. routers, switches" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
-      <div><label class="block text-xs text-dark-muted mb-1">Site</label><input id="deviceSite" placeholder="e.g. DC1, Office" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Group (Ansible)</label><input id="deviceGroup" placeholder="e.g. routers, switches" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Site</label><input id="deviceSite" placeholder="e.g. DC1, Office" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
     </div>
-    <div><label class="block text-xs text-dark-muted mb-1">Description</label><input id="deviceDescription" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+    <div><label class="block text-xs text-dark-muted mb-1">Description</label><input id="deviceDescription" class="form-input w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
     <div class="flex gap-2 pt-2 justify-end"><button type="button" onclick="closeDeviceModal()" class="px-4 py-2 rounded-lg border border-dark-border">Cancel</button><button type="submit" class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium">Save</button></div>
   </form>
 </div></div>
@@ -227,7 +239,6 @@ tailwind.config = {
   </div>
 </div></div>
 
-<!-- Контейнер тостов -->
 <div id="toastContainer"></div>
 
 <script>
@@ -253,21 +264,52 @@ function showConfirm(message, onOk, title='Confirm', okText='OK', okClass='bg-pr
   document.getElementById('confirmCancel').onclick = () => modal.classList.remove('active');
 }
 
-// ===== ДИНАМИЧЕСКИЙ СПИСОК ТИПОВ =====
+// ===== COMBOBOX: Device Type Picker =====
 let NETMIKO_TYPES = null;
+let DEVICE_TYPES = [];
+
 function loadDeviceTypes(){
-  if (NETMIKO_TYPES) return renderDeviceTypes();
-  fetch('/api/device-types').then(r=>r.json()).then(d=>{ NETMIKO_TYPES = d; renderDeviceTypes(); });
+  if (NETMIKO_TYPES) return Promise.resolve();
+  return fetch('/api/device-types').then(r=>r.json()).then(d=>{
+    NETMIKO_TYPES = d;
+    DEVICE_TYPES = d.ssh.map(dt => ({ value: dt, label: dt, vendor: dt.split('_')[0] }));
+    const sel = document.getElementById('deviceType');
+    sel.innerHTML = DEVICE_TYPES.map(t => `<option value="${t.value}">${t.label}</option>`).join('');
+  });
 }
-function vendorOf(dt){ return dt.split('_')[0]; }
-function renderDeviceTypes(){
+
+function renderDeviceTypeDropdown(filter=''){
+  const dd = document.getElementById('deviceTypeDropdown');
   const sel = document.getElementById('deviceType');
+  const q = filter.toLowerCase().trim();
+  const matched = DEVICE_TYPES.filter(t => !q || t.label.includes(q) || t.vendor.includes(q));
+  if (!matched.length){ dd.innerHTML = '<div class="px-3 py-2 text-sm text-dark-muted">Ничего не найдено</div>'; dd.classList.remove('hidden'); return; }
   const groups = {};
-  NETMIKO_TYPES.ssh.forEach(dt => { (groups[vendorOf(dt)] ||= []).push(dt); });
-  sel.innerHTML = '<option value="">— select type —</option>' +
-    Object.keys(groups).sort().map(v =>
-      `<optgroup label="${v.toUpperCase()}">` + groups[v].map(dt => `<option value="${dt}">${dt}</option>`).join('') + '</optgroup>'
-    ).join('');
+  matched.forEach(t => { (groups[t.vendor] ||= []).push(t); });
+  dd.innerHTML = Object.keys(groups).sort().map(v =>
+    `<div class="px-3 py-1.5 text-xs font-semibold text-dark-muted uppercase bg-dark-bg/50 sticky top-0">${v}</div>` +
+    groups[v].map(t => {
+      const isSelected = t.value === sel.value;
+      return `<div class="px-3 py-2 text-sm cursor-pointer hover:bg-primary/15 device-type-option ${isSelected ? 'text-primary font-medium' : 'text-dark-text'}" data-value="${t.value}">${t.label}</div>`;
+    }).join('')
+  ).join('');
+  dd.querySelectorAll('.device-type-option').forEach(opt => {
+    opt.addEventListener('click', () => {
+      const val = opt.dataset.value;
+      sel.value = val;
+      document.getElementById('deviceTypeInput').value = val;
+      dd.classList.add('hidden');
+    });
+  });
+  dd.classList.remove('hidden');
+}
+
+function initDeviceTypePicker(){
+  const input = document.getElementById('deviceTypeInput');
+  const dd = document.getElementById('deviceTypeDropdown');
+  input.addEventListener('focus', () => { loadDeviceTypes().then(() => renderDeviceTypeDropdown(input.value)); });
+  input.addEventListener('input', () => renderDeviceTypeDropdown(input.value));
+  document.addEventListener('click', (e) => { if (!document.getElementById('deviceTypePicker').contains(e.target)) dd.classList.add('hidden'); });
 }
 
 // ===== ФИЛЬТРАЦИЯ + ПАГИНАЦИЯ =====
@@ -411,12 +453,20 @@ function executeGroupScript(scriptId){
 function closeGroupScriptModal(){ document.getElementById('groupScriptModal').classList.remove('active'); }
 
 // ===== ADD / DELETE =====
-function showAddDeviceModal(){ loadDeviceTypes(); document.getElementById('deviceModal').classList.add('active'); }
+function showAddDeviceModal(){
+  // Сброс формы и picker'а
+  document.getElementById('deviceForm').reset();
+  document.getElementById('deviceType').value = '';
+  document.getElementById('deviceTypeInput').value = '';
+  document.getElementById('deviceModal').classList.add('active');
+}
 function closeDeviceModal(){ document.getElementById('deviceModal').classList.remove('active'); }
 document.getElementById('deviceForm').addEventListener('submit', function(e){
   e.preventDefault();
+  const deviceTypeValue = document.getElementById('deviceType').value;
+  if (!deviceTypeValue){ showToast('Выберите тип устройства', 'error'); return; }
   fetch('/api/device/add', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
-    name: deviceName.value, host: deviceHost.value, device_type: deviceType.value, port: parseInt(devicePort.value),
+    name: deviceName.value, host: deviceHost.value, device_type: deviceTypeValue, port: parseInt(devicePort.value),
     description: deviceDescription.value, purpose: devicePurpose.value, snmp_version: deviceSnmpVersion.value,
     group: deviceGroup.value, site: deviceSite.value
   })}).then(r=>r.json()).then(d => {
@@ -473,7 +523,6 @@ function initSocket(){
   socket.on('devices_updated', () => location.reload());
 }
 
-// закрытие модалок по клику вне
 window.onclick = function(e){
   if (e.target === document.getElementById('deviceModal')) closeDeviceModal();
   if (e.target === document.getElementById('groupScriptModal')) closeGroupScriptModal();
@@ -481,7 +530,7 @@ window.onclick = function(e){
   if (e.target === document.getElementById('confirmModal')) document.getElementById('confirmModal').classList.remove('active');
 };
 
-document.addEventListener('DOMContentLoaded', () => { initSocket(); applyFilters(); });
+document.addEventListener('DOMContentLoaded', () => { initSocket(); applyFilters(); initDeviceTypePicker(); });
 </script>
 </body>
 </html>
