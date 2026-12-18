@@ -386,6 +386,31 @@ threading.Thread(target=start_redis_listener, daemon=True).start()
 
 db = DeviceDB()
 
+# ===== ХЕЛПЕРЫ ДЛЯ ШАБЛОНОВ =====
+VENDOR_LABELS = {
+    'cisco':'Cisco','huawei':'Huawei','juniper':'Juniper','arista':'Arista',
+    'mikrotik':'MikroTik','fortinet':'Fortinet','paloalto':'Palo Alto',
+    'checkpoint':'Check Point','f5':'F5','dell':'Dell','hp':'HP','aruba':'Aruba',
+    'nokia':'Nokia','alcatel':'Alcatel','extreme':'Extreme','brocade':'Brocade',
+    'ruckus':'Ruckus','eltex':'Eltex','vyos':'VyOS','vyatta':'VyOS','linux':'Linux',
+    'generic':'Generic','ubiquiti':'Ubiquiti','zyxel':'Zyxel','ruijie':'Ruijie',
+    'netapp':'NetApp','dlink':'D-Link','tplink':'TP-Link','maipu':'Maipu',
+}
+
+def get_vendor(device_type):
+    dt = (device_type or '').lower()
+    if not dt: return '—'
+    base = dt.replace('_telnet','').replace('_serial','')
+    return VENDOR_LABELS.get(base.split('_')[0], base.split('_')[0].title())
+
+def get_purpose_label(purpose):
+    return {'router':'Маршрутизатор','switch':'Коммутатор','firewall':'Файрвол',
+            'server':'Сервер','ap':'Точка доступа'}.get((purpose or '').lower(), (purpose or '—').capitalize())
+
+# Регистрируем как Jinja-фильтры
+app.jinja_env.filters['vendor'] = get_vendor
+app.jinja_env.filters['purpose_label'] = get_purpose_label
+
 # ==== КЕШ ДЛЯ УСТРОЙСТВ ====
 devices_cache = {
     'data': None,
@@ -629,13 +654,27 @@ def logout():
     return redirect(url_for('login'))
 
 
-# ==== ОСНОВНЫЕ СТРАНИЦЫ ====
+# ===== ГЛАВНАЯ = ДАШБОРД =====
 @app.route('/')
 @login_required
 def index():
-    """Главная страница со списком устройств (с кешированием)"""
-    devices = get_cached_devices()  # ← используем кеш
-    return render_template('index.html', devices=devices)
+    devices = get_cached_devices()
+    vendors = {get_vendor(d['device_type']) for d in devices}
+    sites = {d['site'] for d in devices if d.get('site')}
+    return render_template('dashboard.html',
+        total_devices=len(devices),
+        vendor_count=len(vendors),
+        vendor_list=sorted(vendors),
+        site_count=len(sites),
+        site_list=sorted(sites))
+
+# ===== СТРАНИЦА УСТРОЙСТВ =====
+@app.route('/devices')
+@login_required
+def devices_page():
+    devices = get_cached_devices()
+    sites = sorted({d['site'] for d in devices if d.get('site')})
+    return render_template('devices.html', devices=devices, sites=sites)
 
 
 @app.route('/device/<int:device_id>')
@@ -644,7 +683,7 @@ def device_console(device_id):
     """Страница консоли для отдельного устройства"""
     device = db.get_device(device_id)
     if not device:
-        return redirect(url_for('index'))
+        return redirect(url_for('devices_page'))
     return render_template('console.html', device=device, user_role=session.get('role', 'viewer'))
 
 
@@ -1479,7 +1518,7 @@ def edit_device_page(device_id):
     """Страница редактирования устройства"""
     device = db.get_device(device_id)
     if not device:
-        return redirect(url_for('index'))
+        return redirect(url_for('devices_page'))
     return render_template('edit_device.html', device=device)
 
 
@@ -1501,7 +1540,7 @@ def update_device(device_id):
         db.update_device(device_id, name, host, device_type, port, description, purpose, snmp_version=snmp_version, group=group, site=site)
         invalidate_devices_cache()  # ← СБРАСЫВАЕМ КЕШ
         logger.info(f"✏️ Устройство обновлено: {name} (ID: {device_id})")
-        return redirect(url_for('index'))
+        return redirect(url_for('devices_page'))
     except Exception as e:
         return f"Ошибка: {e}", 400
 
@@ -1535,7 +1574,7 @@ def delete_device_page(device_id):
     """Удаляет устройство"""
     try:
         db.delete_device(device_id)
-        return redirect(url_for('index'))
+        return redirect(url_for('devices_page'))
     except Exception as e:
         return f"Ошибка: {e}", 400
 
@@ -1779,6 +1818,37 @@ cleanup_thread.start()
 def api_devices_list():
     devices = get_cached_devices()
     return jsonify({'success': True, 'devices': devices})
+
+# ===== ДИНАМИЧЕСКИЙ СПИСОК ТИПОВ NETMIKO =====
+def get_netmiko_types():
+    """Возвращает {ssh: [...], telnet: [...], serial: [...]} из самого netmiko."""
+    ssh, telnet, serial = set(), set(), set()
+    try:
+        from netmiko.ssh_dispatcher import CLASS_MAPPER, CLASS_MAPPER_BASE
+        ssh = set(CLASS_MAPPER_BASE.keys())
+        for k in CLASS_MAPPER.keys():
+            if k.endswith('_telnet'):
+                telnet.add(k)
+            elif k.endswith('_serial'):
+                serial.add(k)
+            else:
+                ssh.add(k)
+    except Exception:
+        try:
+            from netmiko.device import Device
+            ssh = set(Device.devices().keys())
+        except Exception:
+            ssh = {'cisco_ios', 'huawei', 'juniper', 'arista_eos', 'linux'}
+    return {
+        'ssh': sorted(ssh),
+        'telnet': sorted(telnet),
+        'serial': sorted(serial),
+    }
+
+@app.route('/api/device-types')
+@login_required
+def api_device_types():
+    return jsonify({'success': True, **get_netmiko_types()})
 
 @app.route('/audit')
 @login_required

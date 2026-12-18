@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kontrollka PRO — Devices</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: { colors: {
+    primary: '#3b82f6',
+    dark: { bg: '#0f172a', card: '#1e293b', border: '#334155', text: '#e2e8f0', muted: '#94a3b8' }
+  }}}
+}
+</script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  .sidebar-link { transition: all 0.15s ease; }
+  .sidebar-link:hover { background: rgba(59, 130, 246, 0.1); }
+  .sidebar-link.active { background: rgba(59, 130, 246, 0.15); border-left: 3px solid #3b82f6; }
+  .table-row { transition: background 0.15s ease; }
+  .table-row:hover { background: rgba(59, 130, 246, 0.05); }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; }
+  .modal.active { display: flex; }
+  .badge { display: inline-block; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-weight: 600; border-radius: 4px; background-color: #6c757d; color: white; }
+  .badge-purpose-router { background: #f59e0b !important; color: #000 !important; }
+  .badge-purpose-switch { background: #06b6d4 !important; color: #fff !important; }
+  .badge-purpose-firewall { background: #ef4444 !important; color: #fff !important; }
+  .badge-purpose-server { background: #22c55e !important; color: #fff !important; }
+  td a[href^="/device/"] { text-decoration: none; color: #3b82f6; font-weight: 500; transition: all 0.2s; }
+  td a[href^="/device/"]:hover { color: #2563eb; text-decoration: underline; }
+  .page-btn { min-width: 36px; }
+  .page-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  .page-btn { min-width: 36px; }
+  .page-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+</style>
+</head>
+<body class="bg-dark-bg text-dark-text min-h-screen">
+
+<header class="bg-dark-card border-b border-dark-border sticky top-0 z-50">
+  <div class="flex items-center justify-between px-6 py-3">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      </div>
+      <span class="text-lg font-semibold">Kontrollka PRO</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <button class="relative p-2 hover:bg-dark-bg rounded-lg"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span></button>
+      <div class="flex items-center gap-2 cursor-pointer hover:bg-dark-bg rounded-lg px-3 py-1.5">
+        <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-sm font-medium">A</div>
+        <span class="text-sm font-medium">{{ session.get('username','Admin') }}</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="flex">
+  <aside class="w-64 bg-dark-card border-r border-dark-border min-h-[calc(100vh-65px)]">
+    <nav class="py-4">
+      <a href="/" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>Dashboard</a>
+      <a href="/devices" class="sidebar-link active flex items-center gap-3 px-6 py-2.5 text-sm"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>Devices</a>
+      <a href="#" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>Sites</a>
+      <a href="/scripts" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>Scripts</a>
+      <a href="/ansible" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>Ansible</a>
+    </nav>
+    <div class="border-t border-dark-border mt-4 pt-4">
+      <a href="#" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Settings</a>
+      <a href="/logout" class="sidebar-link flex items-center gap-3 px-6 py-2.5 text-sm text-dark-muted"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>Log out</a>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-8">
+    <div class="flex items-start justify-between mb-6">
+      <h1 class="text-2xl font-bold">Devices</h1>
+      <div class="relative w-72"><svg class="w-4 h-4 text-dark-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="searchInput" oninput="filterDevices()" placeholder="Поиск по имени, IP, описанию..." class="w-full bg-dark-bg border border-dark-border rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-primary"></div>
+    </div>
+
+    <div class="flex flex-wrap gap-3 mb-5">
+      <button onclick="showAddDeviceModal()" class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>Add Device</button>
+      <button onclick="showImportModal()" class="bg-dark-card hover:bg-dark-border border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>Import CSV</button>
+      <button id="groupBtn" onclick="goToGroupConsole()" disabled class="bg-dark-card border border-dark-border text-dark-muted px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 disabled:opacity-40"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Group Command (<span id="selectedCount">0</span>)</button>
+      <button id="groupScriptBtn" onclick="showGroupScriptModal()" disabled class="bg-dark-card border border-dark-border text-dark-muted px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 disabled:opacity-40"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>Group Script (<span id="selectedScriptCount">0</span>)</button>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mb-4 text-sm items-center">
+      <span class="text-dark-muted">Filter:</span>
+      <button id="filterAll" onclick="filterByPurpose('all')" class="px-3 py-1 rounded-full border border-dark-border bg-primary/15 text-primary">All</button>
+      <button id="filterRouter" onclick="filterByPurpose('router')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🖧 Routers</button>
+      <button id="filterSwitch" onclick="filterByPurpose('switch')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🔄 Switches</button>
+      <button id="filterFirewall" onclick="filterByPurpose('firewall')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🛡️ Firewalls</button>
+      <button id="filterServer" onclick="filterByPurpose('server')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🖥️ Servers</button>
+      <select id="siteFilter" onchange="filterDevices()" class="ml-auto bg-dark-bg border border-dark-border rounded-lg px-3 py-1 text-sm"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+    </div>
+
+    <div class="bg-dark-card border border-dark-border rounded-lg overflow-hidden">
+      <table class="w-full">
+        <thead><tr class="border-b border-dark-border bg-dark-bg/50 text-left text-xs font-medium text-dark-muted uppercase tracking-wider">
+          <th class="px-4 py-3 w-10"><input id="selectAllCheckbox" type="checkbox" onchange="toggleAllCheckboxes()" class="accent-blue-500"></th>
+          <th class="px-4 py-3">Name</th>
+          <th class="px-4 py-3">IP Address</th>
+          <th class="px-4 py-3">Type</th>
+          <th class="px-4 py-3">Vendor</th>
+          <th class="px-4 py-3">Site</th>
+          <th class="px-4 py-3 text-right">Actions</th>
+        </tr></thead>
+        <tbody id="devicesTableBody" class="divide-y divide-dark-border">
+          {% for device in devices %}
+          <tr class="table-row device-row" data-name="{{ device.name|lower }}" data-host="{{ device.host }}" data-description="{{ device.description|lower }}" data-purpose="{{ device.purpose }}" data-site="{{ device.site or '' }}">
+            <td class="px-4 py-3"><input type="checkbox" class="device-checkbox accent-blue-500" value="{{ device.id }}" onchange="updateGroupButton()"></td>
+            <td class="px-4 py-3"><a href="/device/{{ device.id }}" class="font-medium">{{ device.name }}</a></td>
+            <td class="px-4 py-3 text-sm text-dark-muted">{{ device.host }}</td>
+            <td class="px-4 py-3"><span class="badge badge-purpose-{{ device.purpose }}">{{ device.purpose|purpose_label }}</span></td>
+            <td class="px-4 py-3 text-sm text-dark-muted">{{ device.device_type|vendor }}</td>
+            <td class="px-4 py-3 text-sm text-dark-muted">{{ device.site or '—' }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <a href="/device/{{ device.id }}/edit" class="text-dark-muted hover:text-primary mr-3" title="Edit"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></a>
+              <button onclick="deleteDevice({{ device.id }})" class="text-dark-muted hover:text-red-500" title="Delete"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div id="noResults" class="hidden px-6 py-10 text-center text-dark-muted text-sm">🕳️ Nothing found</div>
+      {% if not devices %}
+      <div class="px-6 py-10 text-center text-amber-500 text-sm">No devices available. Click "Add Device" to create the first one.</div>
+      {% endif %}
+    </div>
+
+    <!-- Пагинация -->
+    <div class="flex items-center justify-between mt-4 px-1">
+    <div class="text-sm text-dark-muted">
+        Showing <span id="pageFrom">0</span> to <span id="pageTo">0</span> of <span id="pageTotal">0</span> entries
+    </div>
+    <div id="paginationControls" class="flex items-center gap-1"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Модалка Add Device -->
+<div id="deviceModal" class="modal"><div class="bg-dark-card border border-dark-border rounded-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+  <h3 class="text-lg font-semibold mb-4">➕ Add Device</h3>
+  <form id="deviceForm" class="space-y-3 text-sm">
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="block text-xs text-dark-muted mb-1">Name *</label><input id="deviceName" required class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">IP Address *</label><input id="deviceHost" required class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+    </div>
+    <div><label class="block text-xs text-dark-muted mb-1">Device Type</label><select id="deviceType" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="">Loading types...</option></select></div>
+    <div class="grid grid-cols-3 gap-3">
+      <div><label class="block text-xs text-dark-muted mb-1">SSH Port</label><input id="devicePort" type="number" value="22" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Purpose</label><select id="devicePurpose" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="router">Router</option><option value="switch">Switch</option><option value="firewall">Firewall</option><option value="server">Server</option></select></div>
+      <div><label class="block text-xs text-dark-muted mb-1">SNMP Version</label><select id="deviceSnmpVersion" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"><option value="v2c">SNMP v2c</option><option value="v3">SNMP v3</option><option value="v1">SNMP v1</option></select></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="block text-xs text-dark-muted mb-1">Group (Ansible)</label><input id="deviceGroup" placeholder="e.g. routers, switches" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+      <div><label class="block text-xs text-dark-muted mb-1">Site</label><input id="deviceSite" placeholder="e.g. DC1, Office" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+    </div>
+    <div><label class="block text-xs text-dark-muted mb-1">Description</label><input id="deviceDescription" class="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2"></div>
+    <div class="flex gap-2 pt-2 justify-end"><button type="button" onclick="closeDeviceModal()" class="px-4 py-2 rounded-lg border border-dark-border">Cancel</button><button type="submit" class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium">Save</button></div>
+  </form>
+</div></div>
+
+<!-- Модалка Import -->
+<div id="importModal" class="modal"><div class="bg-dark-card border border-dark-border rounded-xl w-full max-w-3xl p-6 max-h-[90vh] overflow-y-auto">
+  <div class="flex justify-between items-center mb-4"><h3 class="text-lg font-semibold">📥 Import from CSV/Excel</h3><button onclick="downloadSampleFile()" class="text-xs text-primary hover:underline">⬇️ Download Sample</button></div>
+  <div class="mb-4 p-3 bg-dark-bg rounded-lg text-xs text-dark-muted">
+    <p class="mb-2">Supported formats: .csv, .xlsx, .xls. First row = headers.</p>
+    <code class="block bg-dark-card p-2 rounded">name,host,device_type,port,description,purpose,snmp_version,group,site</code>
+  </div>
+  <form id="importForm" class="space-y-3 text-sm">
+    <div><label class="block text-xs text-dark-muted mb-1">Select File</label><input id="importFile" type="file" accept=".csv,.xlsx,.xls" class="w-full text-dark-muted"></div>
+    <label class="flex items-center gap-2 text-sm"><input id="skipFirstRow" type="checkbox" checked> First row is headers</label>
+    <div id="importPreview" class="hidden"><h4 class="text-sm font-medium mb-2">Preview:</h4><div class="overflow-x-auto max-h-60"><table class="w-full text-xs"><thead id="previewHeader" class="bg-dark-bg"></thead><tbody id="previewBody" class="divide-y divide-dark-border"></tbody></table></div></div>
+    <div class="flex gap-2 pt-2 justify-end"><button type="button" onclick="closeImportModal()" class="px-4 py-2 rounded-lg border border-dark-border">Cancel</button><button type="button" onclick="previewImport()" class="bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg font-medium">Preview</button><button type="submit" class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium">Import</button></div>
+  </form>
+</div></div>
+
+<!-- Модалка Script для группы -->
+<div id="groupScriptModal" class="modal"><div class="bg-dark-card border border-dark-border rounded-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+  <h3 class="text-lg font-semibold mb-2">📜 Select Script for Group</h3>
+  <p id="selectedDevicesInfo" class="text-xs text-dark-muted mb-4"></p>
+  <div id="groupScriptList" class="space-y-2 max-h-96 overflow-y-auto"></div>
+  <div class="flex gap-2 pt-4 justify-end"><button type="button" onclick="closeGroupScriptModal()" class="px-4 py-2 rounded-lg border border-dark-border">Cancel</button></div>
+</div></div>
+
+<script>
+// ===== ДИНАМИЧЕСКИЙ СПИСОК ТИПОВ =====
+let NETMIKO_TYPES = null;
+function loadDeviceTypes(){
+  if (NETMIKO_TYPES) return renderDeviceTypes();
+  fetch('/api/device-types').then(r=>r.json()).then(d=>{ NETMIKO_TYPES = d; renderDeviceTypes(); });
+}
+function vendorOf(dt){ return dt.split('_')[0]; }
+function renderDeviceTypes(){
+  const sel = document.getElementById('deviceType');
+  const groups = {};
+  NETMIKO_TYPES.ssh.forEach(dt => { (groups[vendorOf(dt)] ||= []).push(dt); });
+  sel.innerHTML = '<option value="">— select type —</option>' +
+    Object.keys(groups).sort().map(v =>
+      `<optgroup label="${v.toUpperCase()}">` + groups[v].map(dt => `<option value="${dt}">${dt}</option>`).join('') + '</optgroup>'
+    ).join('');
+}
+
+// ===== ФИЛЬТРАЦИЯ + ПАГИНАЦИЯ =====
+let currentPurposeFilter = 'all';
+let currentPage = 1;
+let perPage = 10;
+let filteredRows = [];
+
+function filterDevices(){ applyFilters(); }
+function filterByPurpose(purpose){
+  currentPurposeFilter = purpose;
+  document.querySelectorAll('[id^="filter"]').forEach(b => b.classList.remove('bg-primary/15','text-primary'));
+  const el = document.getElementById('filter' + purpose.charAt(0).toUpperCase() + purpose.slice(1));
+  if (el) el.classList.add('bg-primary/15','text-primary');
+  applyFilters();
+}
+function applyFilters(){
+  const q = document.getElementById('searchInput').value.toLowerCase().trim();
+  const site = document.getElementById('siteFilter').value;
+  const terms = q ? q.split(/[\s,]+/).filter(Boolean) : [];
+  filteredRows = [];
+  document.querySelectorAll('.device-row').forEach(row => {
+    const n = row.dataset.name, h = row.dataset.host, desc = row.dataset.description, p = row.dataset.purpose, s = row.dataset.site;
+    let m = terms.length === 0;
+    for (const t of terms) {
+      if (t.includes('.')) { if (h.includes(t)) { m = true; break; } }
+      else if (n.includes(t) || desc.includes(t)) { m = true; break; }
+    }
+    const okP = currentPurposeFilter === 'all' || p === currentPurposeFilter;
+    const okS = site === 'all' || s === site;
+    if (m && okP && okS) filteredRows.push(row);
+  });
+  // сбрасываем выделение у строк, не попавших в фильтр
+  document.querySelectorAll('.device-checkbox').forEach(cb => {
+    if (!filteredRows.includes(cb.closest('.device-row'))) cb.checked = false;
+  });
+  document.getElementById('noResults').classList.toggle('hidden', filteredRows.length > 0);
+  currentPage = 1;
+  renderPage();
+  syncSelectAll();
+}
+function renderPage(){
+  document.querySelectorAll('.device-row').forEach(r => r.style.display = 'none');
+  const total = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * perPage;
+  const slice = filteredRows.slice(start, start + perPage);
+  slice.forEach(r => r.style.display = '');
+  document.getElementById('pageFrom').textContent = total === 0 ? 0 : start + 1;
+  document.getElementById('pageTo').textContent = Math.min(start + perPage, total);
+  document.getElementById('pageTotal').textContent = total;
+  renderPagination(totalPages);
+}
+function renderPagination(totalPages){
+  const c = document.getElementById('paginationControls');
+  if (totalPages <= 1){ c.innerHTML = ''; return; }
+  
+  let html = '';
+  
+  // Previous
+  html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors ${currentPage===1?'opacity-40 cursor-not-allowed':''}" ${currentPage===1?'disabled':''} onclick="gotoPage(${currentPage-1})">‹ Previous</button>`;
+  
+  // Номера страниц
+  for (let i = 1; i <= totalPages; i++){
+    if (totalPages > 7 && i > 2 && i < totalPages - 1 && Math.abs(i - currentPage) > 1){
+      if (i === 3 || i === totalPages - 2) html += `<span class="px-2 text-dark-muted">…</span>`;
+      continue;
+    }
+    if (i === currentPage){
+      html += `<button class="px-3 py-1.5 text-sm bg-primary text-white rounded-lg">${i}</button>`;
+    } else {
+      html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors" onclick="gotoPage(${i})">${i}</button>`;
+    }
+  }
+  
+  // Next
+  html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors ${currentPage===totalPages?'opacity-40 cursor-not-allowed':''}" ${currentPage===totalPages?'disabled':''} onclick="gotoPage(${currentPage+1})">Next ›</button>`;
+  
+  c.innerHTML = html;
+}
+function gotoPage(p){ currentPage = p; renderPage(); }
+function changePerPage(){ perPage = parseInt(document.getElementById('perPageSelect').value); currentPage = 1; renderPage(); }
+
+// ===== ЧЕКБОКСЫ =====
+function updateGroupButton(){
+  const c = document.querySelectorAll('.device-checkbox:checked').length;
+  document.getElementById('selectedCount').textContent = c;
+  document.getElementById('selectedScriptCount').textContent = c;
+  document.getElementById('groupBtn').disabled = c === 0;
+  document.getElementById('groupScriptBtn').disabled = c === 0;
+  syncSelectAll();
+}
+function syncSelectAll(){
+  const head = document.getElementById('selectAllCheckbox');
+  const total = filteredRows.length;
+  if (total === 0){ head.checked = false; head.indeterminate = false; return; }
+  const checkedCount = filteredRows.filter(r => r.querySelector('.device-checkbox').checked).length;
+  head.checked = checkedCount === total;
+  head.indeterminate = checkedCount > 0 && checkedCount < total;
+}
+function toggleAllCheckboxes(){
+  const checked = document.getElementById('selectAllCheckbox').checked;
+  filteredRows.forEach(r => { r.querySelector('.device-checkbox').checked = checked; });
+  updateGroupButton();
+}
+function goToGroupConsole(){
+  const ids = Array.from(document.querySelectorAll('.device-checkbox:checked')).map(c => c.value);
+  sessionStorage.setItem('selectedDevices', JSON.stringify(ids));
+  window.location.href = '/group';
+}
+
+// ===== ГРУППОВЫЕ СКРИПТЫ =====
+function showGroupScriptModal(){
+  const boxes = document.querySelectorAll('.device-checkbox:checked');
+  const ids = Array.from(boxes).map(c => c.value);
+  const names = Array.from(boxes).map(c => c.closest('tr').querySelector('td:nth-child(2)').textContent.trim());
+  document.getElementById('selectedDevicesInfo').textContent = `Selected: ${ids.length} devices (${names.join(', ')})`;
+  fetch('/api/scripts').then(r => r.json()).then(scripts => {
+    const list = document.getElementById('groupScriptList');
+    list.innerHTML = scripts.length === 0
+      ? '<div class="text-center py-8 text-dark-muted">📭 No scripts available</div>'
+      : scripts.map(s => `
+        <div class="p-3 border border-dark-border rounded-lg flex justify-between items-start">
+          <div><strong class="text-base">${s.name}</strong><p class="text-xs text-dark-muted mt-1">${s.description}</p></div>
+          <button class="bg-primary hover:bg-blue-600 text-white px-3 py-1 rounded text-sm" onclick="executeGroupScript('${s.id}')">Execute on Group</button>
+        </div>`).join('');
+    document.getElementById('groupScriptModal').classList.add('active');
+  }).catch(e => alert('❌ ' + e));
+}
+function executeGroupScript(scriptId){
+  const ids = Array.from(document.querySelectorAll('.device-checkbox:checked')).map(cb => parseInt(cb.value));
+  if (!ids.length){ alert('No devices selected'); return; }
+  closeGroupScriptModal();
+  fetch('/api/group/execute_script', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({script_id: scriptId, device_ids: ids}) })
+  .then(r => r.json()).then(data => {
+    if (!data.success){ alert('❌ ' + data.error); return; }
+    const interval = setInterval(() => {
+      fetch(`/api/task/${data.task_id}/status`).then(r=>r.json()).then(st => {
+        if (st.status === 'completed'){ clearInterval(interval); const res = st.result.results || st.result; alert(`✅ Done\nSuccess: ${res.filter(r=>r.success).length}\nFailed: ${res.filter(r=>!r.success).length}`); }
+        else if (st.status === 'failed'){ clearInterval(interval); alert('❌ ' + st.error); }
+      }).catch(err => { clearInterval(interval); alert('❌ ' + err); });
+    }, 2000);
+  }).catch(e => alert('❌ ' + e));
+}
+function closeGroupScriptModal(){ document.getElementById('groupScriptModal').classList.remove('active'); }
+
+// ===== ADD / DELETE =====
+function showAddDeviceModal(){ loadDeviceTypes(); document.getElementById('deviceModal').classList.add('active'); }
+function closeDeviceModal(){ document.getElementById('deviceModal').classList.remove('active'); }
+document.getElementById('deviceForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  fetch('/api/device/add', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+    name: deviceName.value, host: deviceHost.value, device_type: deviceType.value, port: parseInt(devicePort.value),
+    description: deviceDescription.value, purpose: devicePurpose.value, snmp_version: deviceSnmpVersion.value,
+    group: deviceGroup.value, site: deviceSite.value
+  })}).then(r=>r.json()).then(d => { if (d.success){ alert('✅ Device added'); location.reload(); } else alert('❌ ' + d.error); }).catch(e=>alert('❌ '+e));
+});
+function deleteDevice(id){
+  if (!confirm('Delete device?')) return;
+  fetch(`/api/device/${id}/delete`, { method:'POST' }).then(r=>r.json()).then(d => { if (d.success) location.reload(); else alert('❌ '+d.error); }).catch(e=>alert('❌ '+e));
+}
+
+// ===== IMPORT =====
+function showImportModal(){ document.getElementById('importModal').classList.add('active'); document.getElementById('importPreview').classList.add('hidden'); importFile.value=''; }
+function closeImportModal(){ document.getElementById('importModal').classList.remove('active'); }
+function downloadSampleFile(){
+  const headers = ['name','host','device_type','port','description','purpose','snmp_version','group','site'];
+  const data = [['switch-01','10.0.0.2','huawei','22','Huawei S5731','switch','v3','center_switches','office'],
+                ['router-01','10.0.0.1','huawei','22','Huawei AR','router','v2c','zapad_routers','warehouse']];
+  let csv = headers.join(',')+'\n'; data.forEach(r => csv += r.map(c=>`"${c}"`).join(',')+'\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='sample_devices.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+function previewImport(){
+  const file = importFile.files[0]; if (!file){ alert('Select a file'); return; }
+  const fd = new FormData(); fd.append('file', file); fd.append('skip_first_row', skipFirstRow.checked);
+  fetch('/api/import/preview', { method:'POST', body: fd }).then(r=>r.json()).then(d => {
+    if (d.error){ alert('❌ '+d.error); return; }
+    previewHeader.innerHTML = '<tr>'+d.headers.map(h=>`<th class="px-3 py-2 text-left">${h}</th>`).join('')+'</tr>';
+    previewBody.innerHTML = d.preview.map(row=>'<tr>'+row.map(c=>`<td class="px-3 py-2">${c||'-'}</td>`).join('')+'</tr>').join('');
+    document.getElementById('importPreview').classList.remove('hidden');
+  }).catch(e=>alert('❌ '+e));
+}
+document.getElementById('importForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  const file = importFile.files[0]; if (!file){ alert('Select a file'); return; }
+  const fd = new FormData(); fd.append('file', file); fd.append('skip_first_row', skipFirstRow.checked);
+  fetch('/api/import/devices', { method:'POST', body: fd }).then(r=>r.json()).then(d => {
+    if (d.success){ alert(`✅ Imported: ${d.added}, skipped: ${d.skipped}`); closeImportModal(); location.reload(); } else alert('❌ '+d.error);
+  }).catch(e=>alert('❌ '+e));
+});
+
+// ===== WEBSOCKET (только обновление списка, без статусов) =====
+let socket = null;
+function initSocket(){
+  if (typeof io === 'undefined') return;
+  socket = io({ transports:['websocket'], reconnection:true, reconnectionAttempts:3, reconnectionDelay:1000 });
+  socket.on('devices_updated', () => location.reload());
+}
+
+// закрытие модалок по клику вне
+window.onclick = function(e){
+  if (e.target === document.getElementById('deviceModal')) closeDeviceModal();
+  if (e.target === document.getElementById('groupScriptModal')) closeGroupScriptModal();
+  if (e.target === document.getElementById('importModal')) closeImportModal();
+};
+
+document.addEventListener('DOMContentLoaded', () => { initSocket(); applyFilters(); });
+</script>
+</body>
+</html>

@@ -706,7 +706,7 @@
                                 <tr><th>Вендор</th><td>${escapeHtml(snmpData.vendor) || '—'}</td></tr>
                                 <tr><th>Версия ПО</th><td>${escapeHtml(snmpData.firmware) || '—'}</td></tr>
                                 <tr><th>Серийный номер</th><td>${escapeHtml(snmpData.serial) || '—'}</td></tr>
-                                <tr><th>Альтернативное имя</th><td>${escapeHtml(snmpData.sys_name) || '—'}</td></tr>
+                                <tr><th>Альтернативное имя</th><td>${escapeHtml(snmpData.sysname) || '—'}</td></tr>
                                 <tr><th>Локация</th><td>${escapeHtml(snmpData.location) || '—'}</td></tr>
                                 <tr><th>Контакты</th><td>${escapeHtml(snmpData.contact) || '—'}</td></tr>
                                 <tr><th>Последний сбор</th><td>${snmpData.last_collected ? new Date(snmpData.last_collected).toLocaleString() : '—'}</td></tr>
