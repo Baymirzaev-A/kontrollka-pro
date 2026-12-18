@@ -33,8 +33,40 @@ tailwind.config = {
   td a[href^="/device/"]:hover { color: #2563eb; text-decoration: underline; }
   .page-btn { min-width: 36px; }
   .page-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-  .page-btn { min-width: 36px; }
-  .page-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+
+  /* ===== КАСТОМНЫЕ ЧЕКБОКСЫ ===== */
+  input[type="checkbox"].device-checkbox,
+  #selectAllCheckbox {
+    appearance: none; -webkit-appearance: none;
+    width: 18px; height: 18px;
+    border: 2px solid #475569; border-radius: 4px;
+    background: transparent; cursor: pointer;
+    position: relative; transition: all 0.15s ease;
+    vertical-align: middle; flex-shrink: 0;
+  }
+  input[type="checkbox"].device-checkbox:hover,
+  #selectAllCheckbox:hover { border-color: #3b82f6; }
+  input[type="checkbox"].device-checkbox:checked,
+  #selectAllCheckbox:checked { background: #3b82f6; border-color: #3b82f6; }
+  input[type="checkbox"].device-checkbox:checked::after,
+  #selectAllCheckbox:checked::after {
+    content: ''; position: absolute;
+    left: 4px; top: 1px; width: 4px; height: 9px;
+    border: solid white; border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  #selectAllCheckbox:indeterminate { background: #3b82f6; border-color: #3b82f6; }
+  #selectAllCheckbox:indeterminate::after {
+    content: ''; position: absolute;
+    left: 3px; top: 6px; width: 8px; height: 2px; background: white;
+  }
+
+  /* ===== ТОСТЫ ===== */
+  #toastContainer { position: fixed; top: 20px; right: 20px; z-index: 300; display: flex; flex-direction: column; gap: 10px; }
+  .toast { padding: 12px 16px; border-radius: 10px; color: white; font-size: 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); animation: slideIn 0.3s ease; transition: opacity 0.3s, transform 0.3s; max-width: 360px; }
+  .toast.success { background: #16a34a; } .toast.error { background: #dc2626; } .toast.info { background: #2563eb; }
+  .toast.out { opacity: 0; transform: translateX(120%); }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(120%); } to { opacity: 1; transform: translateX(0); } }
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen">
@@ -88,17 +120,17 @@ tailwind.config = {
     <div class="flex flex-wrap gap-2 mb-4 text-sm items-center">
       <span class="text-dark-muted">Filter:</span>
       <button id="filterAll" onclick="filterByPurpose('all')" class="px-3 py-1 rounded-full border border-dark-border bg-primary/15 text-primary">All</button>
-      <button id="filterRouter" onclick="filterByPurpose('router')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🖧 Routers</button>
-      <button id="filterSwitch" onclick="filterByPurpose('switch')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🔄 Switches</button>
-      <button id="filterFirewall" onclick="filterByPurpose('firewall')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🛡️ Firewalls</button>
-      <button id="filterServer" onclick="filterByPurpose('server')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">🖥️ Servers</button>
+      <button id="filterRouter" onclick="filterByPurpose('router')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">Routers</button>
+      <button id="filterSwitch" onclick="filterByPurpose('switch')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">Switches</button>
+      <button id="filterFirewall" onclick="filterByPurpose('firewall')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">Firewalls</button>
+      <button id="filterServer" onclick="filterByPurpose('server')" class="px-3 py-1 rounded-full border border-dark-border text-dark-muted hover:bg-dark-border">Servers</button>
       <select id="siteFilter" onchange="filterDevices()" class="ml-auto bg-dark-bg border border-dark-border rounded-lg px-3 py-1 text-sm"><option value="all">All Sites</option>{% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
     </div>
 
     <div class="bg-dark-card border border-dark-border rounded-lg overflow-hidden">
       <table class="w-full">
         <thead><tr class="border-b border-dark-border bg-dark-bg/50 text-left text-xs font-medium text-dark-muted uppercase tracking-wider">
-          <th class="px-4 py-3 w-10"><input id="selectAllCheckbox" type="checkbox" onchange="toggleAllCheckboxes()" class="accent-blue-500"></th>
+          <th class="px-4 py-3 w-10"><input id="selectAllCheckbox" type="checkbox" onchange="toggleAllCheckboxes()"></th>
           <th class="px-4 py-3">Name</th>
           <th class="px-4 py-3">IP Address</th>
           <th class="px-4 py-3">Type</th>
@@ -109,7 +141,7 @@ tailwind.config = {
         <tbody id="devicesTableBody" class="divide-y divide-dark-border">
           {% for device in devices %}
           <tr class="table-row device-row" data-name="{{ device.name|lower }}" data-host="{{ device.host }}" data-description="{{ device.description|lower }}" data-purpose="{{ device.purpose }}" data-site="{{ device.site or '' }}">
-            <td class="px-4 py-3"><input type="checkbox" class="device-checkbox accent-blue-500" value="{{ device.id }}" onchange="updateGroupButton()"></td>
+            <td class="px-4 py-3"><input type="checkbox" class="device-checkbox" value="{{ device.id }}" onchange="updateGroupButton()"></td>
             <td class="px-4 py-3"><a href="/device/{{ device.id }}" class="font-medium">{{ device.name }}</a></td>
             <td class="px-4 py-3 text-sm text-dark-muted">{{ device.host }}</td>
             <td class="px-4 py-3"><span class="badge badge-purpose-{{ device.purpose }}">{{ device.purpose|purpose_label }}</span></td>
@@ -131,10 +163,10 @@ tailwind.config = {
 
     <!-- Пагинация -->
     <div class="flex items-center justify-between mt-4 px-1">
-    <div class="text-sm text-dark-muted">
+      <div class="text-sm text-dark-muted">
         Showing <span id="pageFrom">0</span> to <span id="pageTo">0</span> of <span id="pageTotal">0</span> entries
-    </div>
-    <div id="paginationControls" class="flex items-center gap-1"></div>
+      </div>
+      <div id="paginationControls" class="flex items-center gap-1"></div>
     </div>
   </main>
 </div>
@@ -185,7 +217,42 @@ tailwind.config = {
   <div class="flex gap-2 pt-4 justify-end"><button type="button" onclick="closeGroupScriptModal()" class="px-4 py-2 rounded-lg border border-dark-border">Cancel</button></div>
 </div></div>
 
+<!-- Модалка подтверждения -->
+<div id="confirmModal" class="modal"><div class="bg-dark-card border border-dark-border rounded-xl w-full max-w-sm p-6">
+  <h3 id="confirmTitle" class="text-lg font-semibold mb-2">Confirm</h3>
+  <p id="confirmMessage" class="text-sm text-dark-muted mb-5"></p>
+  <div class="flex gap-2 justify-end">
+    <button id="confirmCancel" class="px-4 py-2 rounded-lg border border-dark-border hover:bg-dark-border transition-colors">Cancel</button>
+    <button id="confirmOk" class="px-4 py-2 rounded-lg font-medium text-white bg-primary hover:bg-blue-600 transition-colors">OK</button>
+  </div>
+</div></div>
+
+<!-- Контейнер тостов -->
+<div id="toastContainer"></div>
+
 <script>
+// ===== ТОСТЫ И ПОДТВЕРЖДЕНИЯ =====
+function showToast(message, type='success'){
+  const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.innerHTML = `<span>${icons[type]||''}</span><span>${message}</span>`;
+  document.getElementById('toastContainer').appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(()=>t.remove(), 300); }, 3000);
+}
+function showConfirm(message, onOk, title='Confirm', okText='OK', okClass='bg-primary hover:bg-blue-600'){
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmMessage').textContent = message;
+  const okBtn = document.getElementById('confirmOk');
+  okBtn.textContent = okText;
+  okBtn.className = `px-4 py-2 rounded-lg font-medium text-white ${okClass}`;
+  const modal = document.getElementById('confirmModal');
+  modal.classList.add('active');
+  const handler = () => { modal.classList.remove('active'); okBtn.removeEventListener('click', handler); onOk(); };
+  okBtn.addEventListener('click', handler);
+  document.getElementById('confirmCancel').onclick = () => modal.classList.remove('active');
+}
+
 // ===== ДИНАМИЧЕСКИЙ СПИСОК ТИПОВ =====
 let NETMIKO_TYPES = null;
 function loadDeviceTypes(){
@@ -233,7 +300,6 @@ function applyFilters(){
     const okS = site === 'all' || s === site;
     if (m && okP && okS) filteredRows.push(row);
   });
-  // сбрасываем выделение у строк, не попавших в фильтр
   document.querySelectorAll('.device-checkbox').forEach(cb => {
     if (!filteredRows.includes(cb.closest('.device-row'))) cb.checked = false;
   });
@@ -258,13 +324,8 @@ function renderPage(){
 function renderPagination(totalPages){
   const c = document.getElementById('paginationControls');
   if (totalPages <= 1){ c.innerHTML = ''; return; }
-  
   let html = '';
-  
-  // Previous
   html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors ${currentPage===1?'opacity-40 cursor-not-allowed':''}" ${currentPage===1?'disabled':''} onclick="gotoPage(${currentPage-1})">‹ Previous</button>`;
-  
-  // Номера страниц
   for (let i = 1; i <= totalPages; i++){
     if (totalPages > 7 && i > 2 && i < totalPages - 1 && Math.abs(i - currentPage) > 1){
       if (i === 3 || i === totalPages - 2) html += `<span class="px-2 text-dark-muted">…</span>`;
@@ -276,14 +337,10 @@ function renderPagination(totalPages){
       html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors" onclick="gotoPage(${i})">${i}</button>`;
     }
   }
-  
-  // Next
   html += `<button class="px-3 py-1.5 text-sm border border-dark-border rounded-lg hover:bg-dark-border transition-colors ${currentPage===totalPages?'opacity-40 cursor-not-allowed':''}" ${currentPage===totalPages?'disabled':''} onclick="gotoPage(${currentPage+1})">Next ›</button>`;
-  
   c.innerHTML = html;
 }
 function gotoPage(p){ currentPage = p; renderPage(); }
-function changePerPage(){ perPage = parseInt(document.getElementById('perPageSelect').value); currentPage = 1; renderPage(); }
 
 // ===== ЧЕКБОКСЫ =====
 function updateGroupButton(){
@@ -329,22 +386,27 @@ function showGroupScriptModal(){
           <button class="bg-primary hover:bg-blue-600 text-white px-3 py-1 rounded text-sm" onclick="executeGroupScript('${s.id}')">Execute on Group</button>
         </div>`).join('');
     document.getElementById('groupScriptModal').classList.add('active');
-  }).catch(e => alert('❌ ' + e));
+  }).catch(e => showToast('Ошибка загрузки скриптов: ' + e, 'error'));
 }
 function executeGroupScript(scriptId){
   const ids = Array.from(document.querySelectorAll('.device-checkbox:checked')).map(cb => parseInt(cb.value));
-  if (!ids.length){ alert('No devices selected'); return; }
+  if (!ids.length){ showToast('Нет выбранных устройств', 'error'); return; }
   closeGroupScriptModal();
+  showToast('Запуск на ' + ids.length + ' устройствах...', 'info');
   fetch('/api/group/execute_script', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({script_id: scriptId, device_ids: ids}) })
   .then(r => r.json()).then(data => {
-    if (!data.success){ alert('❌ ' + data.error); return; }
+    if (!data.success){ showToast(data.error, 'error'); return; }
     const interval = setInterval(() => {
       fetch(`/api/task/${data.task_id}/status`).then(r=>r.json()).then(st => {
-        if (st.status === 'completed'){ clearInterval(interval); const res = st.result.results || st.result; alert(`✅ Done\nSuccess: ${res.filter(r=>r.success).length}\nFailed: ${res.filter(r=>!r.success).length}`); }
-        else if (st.status === 'failed'){ clearInterval(interval); alert('❌ ' + st.error); }
-      }).catch(err => { clearInterval(interval); alert('❌ ' + err); });
+        if (st.status === 'completed'){
+          clearInterval(interval);
+          const res = st.result.results || st.result;
+          const ok = res.filter(r=>r.success).length, fail = res.filter(r=>!r.success).length;
+          showToast(`Готово — успешно: ${ok}, ошибок: ${fail}`, fail > 0 ? 'error' : 'success');
+        } else if (st.status === 'failed'){ clearInterval(interval); showToast('Выполнение не удалось: ' + st.error, 'error'); }
+      }).catch(err => { clearInterval(interval); showToast('Ошибка: ' + err, 'error'); });
     }, 2000);
-  }).catch(e => alert('❌ ' + e));
+  }).catch(e => showToast('Ошибка: ' + e, 'error'));
 }
 function closeGroupScriptModal(){ document.getElementById('groupScriptModal').classList.remove('active'); }
 
@@ -357,11 +419,19 @@ document.getElementById('deviceForm').addEventListener('submit', function(e){
     name: deviceName.value, host: deviceHost.value, device_type: deviceType.value, port: parseInt(devicePort.value),
     description: deviceDescription.value, purpose: devicePurpose.value, snmp_version: deviceSnmpVersion.value,
     group: deviceGroup.value, site: deviceSite.value
-  })}).then(r=>r.json()).then(d => { if (d.success){ alert('✅ Device added'); location.reload(); } else alert('❌ ' + d.error); }).catch(e=>alert('❌ '+e));
+  })}).then(r=>r.json()).then(d => {
+    if (d.success){ showToast('Устройство добавлено', 'success'); setTimeout(()=>location.reload(), 700); }
+    else showToast('Ошибка: ' + d.error, 'error');
+  }).catch(e=>showToast('Ошибка: '+e, 'error'));
 });
 function deleteDevice(id){
-  if (!confirm('Delete device?')) return;
-  fetch(`/api/device/${id}/delete`, { method:'POST' }).then(r=>r.json()).then(d => { if (d.success) location.reload(); else alert('❌ '+d.error); }).catch(e=>alert('❌ '+e));
+  showConfirm('Удалить это устройство?', () => {
+    fetch(`/api/device/${id}/delete`, { method:'POST' })
+    .then(r=>r.json()).then(d => {
+      if (d.success) { showToast('Устройство удалено', 'success'); setTimeout(()=>location.reload(), 700); }
+      else showToast('Ошибка: ' + d.error, 'error');
+    }).catch(e=>showToast('Ошибка: '+e, 'error'));
+  }, 'Удаление устройства', 'Удалить', 'bg-red-600 hover:bg-red-700');
 }
 
 // ===== IMPORT =====
@@ -376,25 +446,26 @@ function downloadSampleFile(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='sample_devices.csv'; a.click(); URL.revokeObjectURL(a.href);
 }
 function previewImport(){
-  const file = importFile.files[0]; if (!file){ alert('Select a file'); return; }
+  const file = importFile.files[0]; if (!file){ showToast('Выберите файл', 'error'); return; }
   const fd = new FormData(); fd.append('file', file); fd.append('skip_first_row', skipFirstRow.checked);
   fetch('/api/import/preview', { method:'POST', body: fd }).then(r=>r.json()).then(d => {
-    if (d.error){ alert('❌ '+d.error); return; }
+    if (d.error){ showToast(d.error, 'error'); return; }
     previewHeader.innerHTML = '<tr>'+d.headers.map(h=>`<th class="px-3 py-2 text-left">${h}</th>`).join('')+'</tr>';
     previewBody.innerHTML = d.preview.map(row=>'<tr>'+row.map(c=>`<td class="px-3 py-2">${c||'-'}</td>`).join('')+'</tr>').join('');
     document.getElementById('importPreview').classList.remove('hidden');
-  }).catch(e=>alert('❌ '+e));
+  }).catch(e=>showToast('Ошибка: '+e, 'error'));
 }
 document.getElementById('importForm').addEventListener('submit', function(e){
   e.preventDefault();
-  const file = importFile.files[0]; if (!file){ alert('Select a file'); return; }
+  const file = importFile.files[0]; if (!file){ showToast('Выберите файл', 'error'); return; }
   const fd = new FormData(); fd.append('file', file); fd.append('skip_first_row', skipFirstRow.checked);
   fetch('/api/import/devices', { method:'POST', body: fd }).then(r=>r.json()).then(d => {
-    if (d.success){ alert(`✅ Imported: ${d.added}, skipped: ${d.skipped}`); closeImportModal(); location.reload(); } else alert('❌ '+d.error);
-  }).catch(e=>alert('❌ '+e));
+    if (d.success){ showToast(`Импортировано: ${d.added}, пропущено: ${d.skipped}`, 'success'); closeImportModal(); setTimeout(()=>location.reload(), 900); }
+    else showToast('Ошибка: ' + d.error, 'error');
+  }).catch(e=>showToast('Ошибка: '+e, 'error'));
 });
 
-// ===== WEBSOCKET (только обновление списка, без статусов) =====
+// ===== WEBSOCKET =====
 let socket = null;
 function initSocket(){
   if (typeof io === 'undefined') return;
@@ -407,6 +478,7 @@ window.onclick = function(e){
   if (e.target === document.getElementById('deviceModal')) closeDeviceModal();
   if (e.target === document.getElementById('groupScriptModal')) closeGroupScriptModal();
   if (e.target === document.getElementById('importModal')) closeImportModal();
+  if (e.target === document.getElementById('confirmModal')) document.getElementById('confirmModal').classList.remove('active');
 };
 
 document.addEventListener('DOMContentLoaded', () => { initSocket(); applyFilters(); });
