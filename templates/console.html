@@ -889,15 +889,23 @@
                 const snmpResponse = await fetch(`${DARIA_API_URL}/api/devices/${deviceId}`);
                 const data = await snmpResponse.json();
                 currentConfig = data.config || 'Конфигурация не найдена';
-                configsList = [];
+                
+                // Получаем историю конфигов из API
+                configsList = data.config_history || [];
 
                 const mainSelect = document.getElementById('configVersionSelect');
                 if (mainSelect) {
-                    mainSelect.innerHTML = '<option value="latest">-- Последний (текущий) --</option>';
+                    mainSelect.innerHTML = '<option value="latest">-- Последний (текущий) --</option>' +
+                        configsList.map((cfg, idx) => 
+                            `<option value="${idx}">${new Date(cfg.timestamp).toLocaleString()}</option>`
+                        ).join('');
                 }
                 const compareSelect = document.getElementById('compareVersionSelect');
                 if (compareSelect) {
-                    compareSelect.innerHTML = '<option value="">-- Выберите версию --</option>';
+                    compareSelect.innerHTML = '<option value="">-- Выберите версию --</option>' +
+                        configsList.map((cfg, idx) => 
+                            `<option value="${idx}">${new Date(cfg.timestamp).toLocaleString()}</option>`
+                        ).join('');
                 }
 
                 selectedConfigId = 'latest';

@@ -88,27 +88,36 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
     }
 
     try:
-        # Получаем последний снапшот по IP
+        # Получаем все снапшоты по IP (без ограничения)
         snapshot_result = clickhouse.execute("""
             SELECT firmware, serial, config, last_collected, interfaces_count, sysname
             FROM device_snapshots 
             WHERE ip = %(ip)s 
-            ORDER BY last_collected DESC 
-            LIMIT 1
+            ORDER BY last_collected DESC
         """, {"ip": device_ip})
 
+        # Берём последний снапшот для базовых данных
         if snapshot_result:
-            row = snapshot_result[0]
-            snmp_data["firmware"] = row[0] or "Unknown"
-            snmp_data["serial"] = row[1] or "Unknown"
-            snmp_data["config"] = row[2] or ""
-            snmp_data["last_collected"] = row[3]
-            snmp_data["interfaces_count"] = row[4] or 0
-            snmp_data["sysname"] = row[5] or ""
+            latest = snapshot_result[0]  # первый = последний (ORDER BY last_collected DESC)
+            snmp_data["firmware"] = latest[0] or "Unknown"
+            snmp_data["serial"] = latest[1] or "Unknown"
+            snmp_data["config"] = latest[2] or ""
+            snmp_data["last_collected"] = latest[3]
+            snmp_data["interfaces_count"] = latest[4] or 0
+            snmp_data["sysname"] = latest[5] or ""
+            
+            # Сохраняем все конфиги для истории
+            snmp_data["config_history"] = [
+                {
+                    "timestamp": row[3].isoformat() if row[3] else None,
+                    "config": row[2] or ""
+                }
+                for row in snapshot_result
+            ]
 
-        # Получаем интерфейсы из истории по IP
+        # Получаем интерфейсы (старые уже удалены, берём все)
         interfaces_result = clickhouse.execute("""
-            SELECT DISTINCT 
+            SELECT 
                 interface_name as name,
                 interface_index as index,
                 interface_type as type,
@@ -121,8 +130,7 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
                 out_discards
             FROM interface_history 
             WHERE device_ip = %(ip)s 
-            ORDER BY collected_at DESC
-            LIMIT 1000
+            ORDER BY interface_name
         """, {"ip": device_ip})
 
         snmp_data["interfaces"] = []

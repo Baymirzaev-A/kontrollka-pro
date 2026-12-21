@@ -926,14 +926,13 @@ class DiscoveryEngine:
 
         logger.info(f"DEBUG sysname inserted for {data['ip']}")
 
-        # 2. Удаляем старые интерфейсы и вставляем новые
-        if data.get("interfaces"):
-            # Удаляем старые записи
-            client.execute(
-                "ALTER TABLE interface_history DELETE WHERE device_ip = %(ip)s",
-                {"ip": data["ip"]}
-            )
+        # 2. Удаляем старые данные интерфейсов для этого IP
+        client.execute("""
+            ALTER TABLE interface_history DELETE WHERE device_ip = %(ip)s
+        """, {"ip": data["ip"]})
 
+        # 3. Вставляем новые данные интерфейсов
+        if data.get("interfaces"):
             batch_size = 1000
             interfaces_batch = []
 
@@ -963,6 +962,7 @@ class DiscoveryEngine:
                     """, interfaces_batch)
                     interfaces_batch = []
 
+            # Оставшиеся интерфейсы
             if interfaces_batch:
                 client.execute("""
                     INSERT INTO interface_history (
