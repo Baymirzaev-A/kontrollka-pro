@@ -109,7 +109,12 @@ tailwind.config = {
   .d2h-info { background: #1f2937; color: #94a3b8; border-color: #334155; }
   .d2h-file-diff { overflow: auto; }
   .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
-  
+
+  .config-pre {
+    max-height: calc(100vh - 400px);
+    overflow-y: auto;
+  }
+
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen {% if user_role == 'viewer' %}viewer{% endif %}">
@@ -235,14 +240,14 @@ tailwind.config = {
       {% else %}
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <select id="configVersionSelect" class="form-input bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm" style="min-width:260px">
-            <option value="latest">— Последний (текущий) —</option>
+            <option value="latest">Актуальный</option>
           </select>
           <button onclick="downloadCurrentConfig()" class="bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border">Скачать</button>
           <button id="diffModeBtn" onclick="toggleDiffMode()" class="bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border">Diff</button>
           <div id="compareVersionContainer" class="hidden flex items-center gap-2">
             <label class="text-xs text-dark-muted">Сравнить с:</label>
             <select id="compareVersionSelect" class="form-input bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm" style="min-width:260px">
-              <option value="">— Выберите версию —</option>
+              <option value="">Выберите версию</option>
             </select>
           </div>
         </div>
@@ -581,7 +586,7 @@ function renderConfigViewer(){
   const cur = cfgText(selectedIdx);
 
   if(!diffMode || compareIdx === ''){
-    const title = selectedIdx === 'latest' ? '📄 Текущая конфигурация'
+    const title = selectedIdx === 'latest' ? 'Текущая конфигурация'
       : `📄 Конфигурация от ${new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString()}`;
     c.innerHTML = `<div class="bg-dark-card border border-dark-border rounded-xl p-5">
       <h4 class="font-semibold mb-3">${title}</h4>

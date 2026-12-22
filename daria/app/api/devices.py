@@ -84,7 +84,8 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
         "interfaces": [],
         "neighbors": [],
         "config": "",
-        "last_collected": None
+        "last_collected": None,
+        "config_history": []
     }
 
     try:
@@ -187,5 +188,6 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
         "interfaces": snmp_data["interfaces"],
         "neighbors": neighbors,
         "config": snmp_data["config"],
-        "last_collected": snmp_data["last_collected"]
+        "last_collected": snmp_data["last_collected"],
+        "config_history": snmp_data["config_history"]
     }
