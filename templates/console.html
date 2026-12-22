@@ -90,8 +90,9 @@ tailwind.config = {
   @keyframes slideIn{from{opacity:0;transform:translateX(120%)}to{opacity:1;transform:translateX(0)}}
   
   /* вкладки скроллятся внутри, страница — нет */
-  .tab-content.active > div { overflow-y: auto; }
   #tab-console { overflow: hidden; }
+  #device-info-content, #ports-content, #neighbors-content { flex: 1; min-height: 0; overflow-y: auto; }
+  #configs-viewer { flex: 1; min-height: 0; overflow-y: auto; }
 
   /* diff2html dark theme */
   .d2h-wrapper { text-align: left; }
@@ -108,12 +109,17 @@ tailwind.config = {
   .d2h-info { background: #1f2937; color: #94a3b8; border-color: #334155; }
   .d2h-file-diff { overflow: auto; }
   .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
-
+  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
+  .d2h-file-wrapper { border: none; }
+  .d2h-code-line-ctn { background: #0d1117; }
+  .d2h-code-side-line, .d2h-code-side-linenumber { background: #0d1117; }
+  .d2h-file-header { display: none; }
+  
   .config-pre {
     background: #0d1117; color: #c9d1d9; padding: 1rem;
-    overflow: auto; border-radius: 6px;
-    max-height: calc(100vh - 320px);   /* растягиваем под экран */
-    font-family: monospace; font-size: 12px; border: 1px solid #334155;
+    border-radius: 6px; font-family: monospace; font-size: 12px;
+    border: 1px solid #334155;
+    max-height: none; overflow: visible; white-space: pre;
   }
 
 </style>
@@ -241,7 +247,7 @@ tailwind.config = {
       {% else %}
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <select id="configVersionSelect" class="form-input bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm" style="min-width:260px">
-            <option value="latest">Актуальный</option>
+            <option value="">Загрузка…</option>
           </select>
           <button onclick="downloadCurrentConfig()" class="bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border">Скачать</button>
           <button id="diffModeBtn" onclick="toggleDiffMode()" class="bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border">Diff</button>
@@ -273,9 +279,8 @@ tailwind.config = {
 <script>
 // ===== ТОСТЫ / ПОДТВЕРЖДЕНИЯ =====
 function showToast(message, type='success'){
-  const icons={success:'✅',error:'❌',info:'ℹ️'};
   const t=document.createElement('div'); t.className='toast '+type;
-  t.innerHTML=`<span>${icons[type]||''}</span><span>${message}</span>`;
+  t.innerHTML=`<span>${message}</span>`;
   document.getElementById('toastContainer').appendChild(t);
   setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),300);},3200);
 }
@@ -428,7 +433,7 @@ async function loadDeviceInfo(){
             <tr><th>Площадка</th><td class="editable" data-field="site">${escapeHtml(devR.site)||'—'}</td></tr>
             <tr><th>Описание</th><td class="editable" data-field="description">${escapeHtml(devR.description)||'—'}</td></tr>
           </tbody></table>
-          <button id="saveDeviceBtn" class="hidden mt-4 bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">💾 Сохранить изменения</button>
+          <button id="saveDeviceBtn" class="hidden mt-4 bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">Save</button>
         </div>
         <div class="bg-dark-card border border-dark-border rounded-xl p-5">
           <h4 class="font-semibold mb-3 text-primary">SNMP данные (автосбор)</h4>
@@ -529,7 +534,7 @@ async function loadPorts(){
     const ifs=d.interfaces||[];
     if(!ifs.length){ c.innerHTML='<div class="loading">Нет данных об интерфейсах</div>'; return; }
     c.innerHTML=`<div class="bg-dark-card border border-dark-border rounded-xl p-5">
-      <h4 class="font-semibold mb-3 text-primary">🔌 Интерфейсы (${ifs.length})</h4>
+      <h4 class="font-semibold mb-3 text-primary">Интерфейсы (${ifs.length})</h4>
       <div class="overflow-x-auto"><table class="info-table"><thead><tr>
         <th>Имя</th><th>Тип</th><th>Скорость</th><th>State</th><th>In Err</th><th>Out Err</th>
       </tr></thead><tbody>${ifs.map(i=>`<tr>
@@ -560,7 +565,7 @@ async function loadNeighbors(){
 }
 
 // ===== КОНФИГУРАЦИИ + DIFF =====
-let diffMode=false, configsList=[], selectedIdx='latest', compareIdx='';
+let diffMode=false, configsList=[], selectedIdx='', compareIdx='';
 function cfgText(idx){
   const c=configsList[parseInt(idx)];
   return c?c.config:'';
@@ -569,7 +574,6 @@ async function loadConfigsViewer(){
   const c=document.getElementById('configs-viewer'); c.innerHTML='<div class="loading">Загрузка…</div>';
   try{
     const d=await fetch(`${DARIA_API_URL}/api/devices/${deviceId}`).then(r=>r.json());
-    currentDeviceData.__config=d.config||'';
     configsList=d.config_history||[];   // из Daria: [{timestamp, config}]
     const main=document.getElementById('configVersionSelect');
     const cmp=document.getElementById('compareVersionSelect');
@@ -621,14 +625,11 @@ function renderConfigViewer(){
     renderNothingWhenEmpty: false,
   });
 
-  const cTitle = new Date(configsList[parseInt(compareIdx)].timestamp).toLocaleString();
+  const leftDate = new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString();
+  const rightDate = new Date(configsList[parseInt(compareIdx)].timestamp).toLocaleString();
   c.innerHTML = `<div class="bg-dark-card border border-dark-border rounded-xl p-4">
-    <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
-      <h4 class="font-semibold text-sm">Diff: текущий vs ${cTitle}</h4>
-      <div class="flex gap-2 text-xs">
-        <span class="px-2 py-0.5 rounded bg-green-900/40 text-green-400">+ добавлено</span>
-        <span class="px-2 py-0.5 rounded bg-red-900/40 text-red-400">− удалено</span>
-      </div>
+    <div class="mb-3">
+      <h4 class="font-semibold text-sm">Diff: ${leftDate} vs ${rightDate}</h4>
     </div>
     <div id="diff2html-root" class="d2h-wrapper"></div>
   </div>`;
