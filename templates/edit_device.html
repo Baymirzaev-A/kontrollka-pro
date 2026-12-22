@@ -199,6 +199,17 @@ function renderDeviceTypeDropdown(filter=''){
 function initDeviceTypePicker(){
   const input = document.getElementById('deviceTypeInput');
   const dd = document.getElementById('deviceTypeDropdown');
+
+  // Загружаем типы и预选яем текущее значение СРАЗУ
+  loadDeviceTypes().then(() => {
+      if (window.CURRENT_DEVICE_TYPE) {
+          const sel = document.getElementById('deviceType');
+          sel.value = window.CURRENT_DEVICE_TYPE;
+          const found = DEVICE_TYPES.find(t => t.value === window.CURRENT_DEVICE_TYPE);
+          if (found) input.value = found.label;
+      }
+  });
+
   input.addEventListener('focus', () => { loadDeviceTypes().then(() => renderDeviceTypeDropdown(input.value)); });
   input.addEventListener('input', () => renderDeviceTypeDropdown(input.value));
   document.addEventListener('click', (e) => { if (!document.getElementById('deviceTypePicker').contains(e.target)) dd.classList.add('hidden'); });

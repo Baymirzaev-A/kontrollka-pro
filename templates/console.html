@@ -390,7 +390,7 @@ async function loadDeviceInfo(){
     c.innerHTML=`
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="bg-dark-card border border-dark-border rounded-xl p-5">
-          <h4 class="font-semibold mb-3 text-primary">📋 Ручной ввод</h4>
+          <h4 class="font-semibold mb-3 text-primary">Ручной ввод</h4>
           <table class="info-table"><tbody>
             <tr><th>Имя</th><td class="editable" data-field="name">${escapeHtml(devR.name)}</td></tr>
             <tr><th>IP адрес</th><td class="editable" data-field="host">${escapeHtml(devR.host)}</td></tr>
@@ -405,7 +405,7 @@ async function loadDeviceInfo(){
           <button id="saveDeviceBtn" class="hidden mt-4 bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium">💾 Сохранить изменения</button>
         </div>
         <div class="bg-dark-card border border-dark-border rounded-xl p-5">
-          <h4 class="font-semibold mb-3 text-primary">📡 SNMP данные (автосбор)</h4>
+          <h4 class="font-semibold mb-3 text-primary">SNMP данные (автосбор)</h4>
           <table class="info-table"><tbody>
             <tr><th>Вендор</th><td>${escapeHtml(s.vendor)||'—'}</td></tr>
             <tr><th>Версия ПО</th><td>${escapeHtml(s.firmware)||'—'}</td></tr>
@@ -415,7 +415,7 @@ async function loadDeviceInfo(){
             <tr><th>Контакты</th><td>${escapeHtml(s.contact)||'—'}</td></tr>
             <tr><th>Последний сбор</th><td>${s.last_collected?new Date(s.last_collected).toLocaleString():'—'}</td></tr>
           </tbody></table>
-          <button class="mt-4 bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border" onclick="refreshDeviceInfo()">🔄 Обновить SNMP данные</button>
+          <button class="mt-4 bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border" onclick="refreshDeviceInfo()">Обновить SNMP данные</button>
         </div>
       </div>`;
     if(!IS_VIEWER) attachEditHandlers();
@@ -427,12 +427,21 @@ function attachEditHandlers(){
   const mark=()=>{ if(!changed){changed=true;saveBtn.classList.remove('hidden');} };
   document.querySelectorAll('.editable').forEach(cell=>{
     cell.addEventListener('click',()=>{
-      const f=cell.dataset.field, old=cell.textContent.trim()==='—'?'':cell.textContent.trim();
-      const inp=document.createElement('input'); inp.type='text'; inp.value=old; inp.className='form-input w-full bg-dark-bg border border-dark-border rounded px-2 py-1 text-sm';
-      cell.innerHTML=''; cell.appendChild(inp); inp.focus();
-      const save=()=>{ const v=inp.value.trim(); cell.textContent=v||'—'; currentDeviceData[f]=v; mark(); };
-      inp.addEventListener('blur',save);
-      inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){save();inp.blur();} });
+        // Проверяем, не открыт ли уже редактор
+        if(cell.querySelector('.combo-wrap')) return;
+        
+        const disp=cell.querySelector('.display-value'); 
+        disp.style.display='none';
+        const wrap=document.createElement('div'); 
+        cell.appendChild(wrap);
+        mountCombo(wrap, currentDeviceData.device_type, (val)=>{
+            currentDeviceData.device_type=val; 
+            disp.textContent=typeLabel(val); 
+            disp.style.display='inline';
+            wrap.remove(); 
+            mark();
+        });
+        wrap.querySelector('.combo-input').focus();
     });
   });
   // purpose / snmp_version — нативные select (короткие списки)
@@ -465,7 +474,7 @@ function attachEditHandlers(){
   saveBtn.addEventListener('click',saveDeviceData);
 }
 async function saveDeviceData(){
-  const btn=document.getElementById('saveDeviceBtn'); btn.disabled=true; btn.textContent='⏳ Сохранение…';
+  const btn=document.getElementById('saveDeviceBtn'); btn.disabled=true; btn.textContent='Сохранение…';
   const fd=new FormData();
   ['name','host','device_type','port','purpose','snmp_version','group','site','description'].forEach(f=>fd.append(f,currentDeviceData[f]||''));
   try{
@@ -473,11 +482,11 @@ async function saveDeviceData(){
     if(r.ok){ showToast('Данные сохранены','success'); btn.classList.add('hidden'); loadDeviceInfo(); }
     else showToast('Ошибка сохранения','error');
   }catch(e){ showToast('Ошибка: '+e,'error'); }
-  finally{ btn.disabled=false; btn.textContent='💾 Сохранить изменения'; }
+  finally{ btn.disabled=false; btn.textContent='save'; }
 }
 async function refreshDeviceInfo(){
   const c=document.getElementById('device-info-content'); const orig=c.innerHTML;
-  c.innerHTML='<div class="loading">Сбор SNMP данных…</div>';
+  c.innerHTML='<div class="loading">Сбор данных…</div>';
   try{
     const r=await fetch(`/api/device/${deviceId}/rediscover`,{method:'POST'});
     if(!r.ok) throw new Error('fail');
@@ -514,7 +523,7 @@ async function loadNeighbors(){
     const ns=d.neighbors||[];
     if(!ns.length){ c.innerHTML='<div class="loading">Нет данных о соседях</div>'; return; }
     c.innerHTML=`<div class="bg-dark-card border border-dark-border rounded-xl p-5">
-      <h4 class="font-semibold mb-3 text-primary">🔄 Соседи (LLDP/CDP)</h4>
+      <h4 class="font-semibold mb-3 text-primary">Соседи (LLDP/CDP)</h4>
       <div class="overflow-x-auto"><table class="info-table"><thead><tr>
         <th>Локальный порт</th><th>Сосед</th><th>Порт соседа</th><th>Протокол</th>
       </tr></thead><tbody>${ns.map(n=>`<tr>
@@ -551,8 +560,8 @@ function renderConfigViewer(){
   const c=document.getElementById('configs-viewer');
   const cur=cfgText(selectedIdx);
   if(!diffMode || compareIdx===''){
-    const title = selectedIdx==='latest' ? '📄 Текущая конфигурация'
-      : `📄 Конфигурация от ${new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString()}`;
+    const title = selectedIdx==='latest' ? 'Текущая конфигурация'
+      : `Конфигурация от ${new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString()}`;
     c.innerHTML=`<div class="bg-dark-card border border-dark-border rounded-xl p-5"><h4 class="font-semibold mb-3">${title}</h4>
       <pre class="config-pre">${escapeHtml(cur)||'Конфигурация не найдена'}</pre></div>`;
     return;

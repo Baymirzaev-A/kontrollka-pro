@@ -832,30 +832,25 @@ def get_device(device_id):
 
 @app.route('/api/device/add', methods=['POST'])
 @login_required
-def add_device():
-    """Добавляет новое устройство"""
+def api_device_add():
     data = request.json
     try:
-        device_id = db.add_device(
+        db.add_device(
             name=data['name'],
             host=data['host'],
             device_type=data.get('device_type', 'huawei'),
-            port=int(data.get('port', 22)),
+            port=data.get('port', 22),
             description=data.get('description', ''),
             purpose=data.get('purpose', 'router'),
-            group=data.get('group'),
-            site=data.get('site')
+            snmp_version=data.get('snmp_version', 'v2c'),  # ← ДОБАВИТЬ
+            group=data.get('group', ''),                    # ← ДОБАВИТЬ
+            site=data.get('site', '')                       # ← ДОБАВИТЬ
         )
-        invalidate_devices_cache()  # ← СБРАСЫВАЕМ КЕШ
-        socketio.emit('devices_updated', {
-            'action': 'add',
-            'device_id': device_id,
-            'timestamp': datetime.now().isoformat()
-        })
-        logger.info(f"✅ Устройство добавлено: {data['name']} (ID: {device_id})")
-        return jsonify({'success': True, 'device_id': device_id})
+        invalidate_devices_cache()
+        socketio.emit('devices_updated', {'action': 'add'})
+        return jsonify({'success': True})
     except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 400
+        return jsonify({'error': str(e)}), 400
 
 
 @app.route('/api/device/<int:device_id>/delete', methods=['POST'])
