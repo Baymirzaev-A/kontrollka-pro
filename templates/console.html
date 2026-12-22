@@ -7,7 +7,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/diff2html/3.4.48/diff2html.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/diff/5.2.0/diff.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/5.2.0/diff.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/diff2html/3.4.48/diff2html.min.js"></script>
 <script>
 tailwind.config = {
@@ -70,7 +70,6 @@ tailwind.config = {
   .viewer .editable:hover, .viewer .editable-select:hover { background: transparent; }
   .error-value { color: #f85149; font-weight: 600; }
   .loading { text-align: center; padding: 2rem; color: #94a3b8; }
-  .config-pre { background: #0d1117; color: #c9d1d9; padding: 1rem; overflow: auto; border-radius: 6px; max-height: 600px; font-family: monospace; font-size: 12px; border: 1px solid #334155; }
   .diff-add { background: rgba(34,197,94,.18); display:block; }
   .diff-del { background: rgba(239,68,68,.18); display:block; }
   .diff-chg { background: rgba(234,179,8,.18); display:block; }
@@ -111,8 +110,10 @@ tailwind.config = {
   .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
 
   .config-pre {
-    max-height: calc(100vh - 400px);
-    overflow-y: auto;
+    background: #0d1117; color: #c9d1d9; padding: 1rem;
+    overflow: auto; border-radius: 6px;
+    max-height: calc(100vh - 320px);   /* растягиваем под экран */
+    font-family: monospace; font-size: 12px; border: 1px solid #334155;
   }
 
 </style>
@@ -561,8 +562,8 @@ async function loadNeighbors(){
 // ===== КОНФИГУРАЦИИ + DIFF =====
 let diffMode=false, configsList=[], selectedIdx='latest', compareIdx='';
 function cfgText(idx){
-  if(idx==='latest') return (currentDeviceData.__config)||'';
-  const c=configsList[parseInt(idx)]; return c?c.config:'';
+  const c=configsList[parseInt(idx)];
+  return c?c.config:'';
 }
 async function loadConfigsViewer(){
   const c=document.getElementById('configs-viewer'); c.innerHTML='<div class="loading">Загрузка…</div>';
@@ -572,10 +573,18 @@ async function loadConfigsViewer(){
     configsList=d.config_history||[];   // из Daria: [{timestamp, config}]
     const main=document.getElementById('configVersionSelect');
     const cmp=document.getElementById('compareVersionSelect');
+    if(!configsList.length){
+      main.innerHTML='<option value="">— Нет конфигураций —</option>';
+      cmp.innerHTML='<option value="">— Выберите версию —</option>';
+      selectedIdx=''; compareIdx='';
+      renderConfigViewer();
+      return;
+    }
     const opts=configsList.map((cf,i)=>`<option value="${i}">${new Date(cf.timestamp).toLocaleString()}</option>`).join('');
-    main.innerHTML='<option value="latest">— Последний (текущий) —</option>'+opts;
+    main.innerHTML=opts;                       // ← без "Последний"
     cmp.innerHTML='<option value="">— Выберите версию —</option>'+opts;
-    selectedIdx='latest'; compareIdx='';
+    main.value='0';                            // ← по умолчанию самая свежая
+    selectedIdx='0'; compareIdx='';
     main.onchange=()=>{ selectedIdx=main.value; renderConfigViewer(); };
     cmp.onchange=()=>{ compareIdx=cmp.value; renderConfigViewer(); };
     renderConfigViewer();
@@ -586,8 +595,10 @@ function renderConfigViewer(){
   const cur = cfgText(selectedIdx);
 
   if(!diffMode || compareIdx === ''){
-    const title = selectedIdx === 'latest' ? 'Текущая конфигурация'
-      : `📄 Конфигурация от ${new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString()}`;
+    if(selectedIdx==='' || !configsList[parseInt(selectedIdx)]){
+    c.innerHTML='<div class="loading">Нет конфигураций</div>'; return;
+    }
+    const title = `Конфигурация от ${new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString()}`;
     c.innerHTML = `<div class="bg-dark-card border border-dark-border rounded-xl p-5">
       <h4 class="font-semibold mb-3">${title}</h4>
       <pre class="config-pre">${escapeHtml(cur) || 'Конфигурация не найдена'}</pre>
@@ -596,7 +607,7 @@ function renderConfigViewer(){
   }
 
   const cmp = cfgText(compareIdx);
-  const oldLabel = selectedIdx === 'latest' ? 'current' : `snap_${selectedIdx}`;
+  const oldLabel = `snap_${selectedIdx}`;
   const newLabel = `snap_${compareIdx}`;
 
   // 1. Генерируем unified diff через jsdiff
