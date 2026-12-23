@@ -88,7 +88,7 @@ tailwind.config = {
   .toast.success{background:#16a34a}.toast.error{background:#dc2626}.toast.info{background:#2563eb}
   .toast.out{opacity:0;transform:translateX(120%)}
   @keyframes slideIn{from{opacity:0;transform:translateX(120%)}to{opacity:1;transform:translateX(0)}}
-  
+
   /* вкладки скроллятся внутри, страница — нет */
   #tab-console { overflow: hidden; }
   #device-info-content, #ports-content, #neighbors-content { flex: 1; min-height: 0; overflow-y: auto; }
@@ -96,32 +96,35 @@ tailwind.config = {
 
   /* diff2html dark theme */
   .d2h-wrapper { text-align: left; }
-  .d2h-file-wrapper, .d2h-file-header { background: #161b22; border-color: #334155; }
-  .d2h-code-linenumber { background: #0d1117; color: #6e7681; border-color: #334155; }
-  .d2h-code-side-linenumber { background: #0d1117; color: #6e7681; border-color: #334155; }
-  .d2h-code-line, .d2h-code-side-line { background: #0d1117; color: #c9d1d9; }
-  .d2h-file-side-diff { background: #0d1117; }
-  .d2h-del { background: #490202; border-color: #a4231d; }
-  .d2h-ins { background: #003d22; border-color: #238636; }
-  .d2h-del del { background: #78191b; }
-  .d2h-ins ins { background: #006032; }
-  .d2h-changed { background: #4d3800; }
-  .d2h-info { background: #1f2937; color: #94a3b8; border-color: #334155; }
-  .d2h-file-diff { overflow: auto; }
-  .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
-  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder { background: #0d1117; color: #6e7681; }
-  .d2h-file-wrapper { border: none; }
-  .d2h-code-line-ctn { background: #0d1117; }
-  .d2h-code-side-line, .d2h-code-side-linenumber { background: #0d1117; }
+  .d2h-file-wrapper { border: none; background: transparent; }
   .d2h-file-header { display: none; }
-  
+  .d2h-info { display: none; } /* убираем ханк @@ ... @@ */
+  .d2h-code-linenumber, .d2h-code-side-linenumber { background: #0d1117; color: #6e7681; border-color: #334155; }
+  .d2h-code-line, .d2h-code-side-line, .d2h-code-line-ctn, .d2h-file-side-diff, .d2h-file-diff { background: #0d1117; color: #c9d1d9; }
+  /* фон изменённой строки — светлый, равномерный (убирает тёмный хвост-квадрат) */
+  .d2h-del { background: rgba(248,81,73,.10); border-color: transparent; }
+  .d2h-ins { background: rgba(63,185,80,.10); border-color: transparent; }
+  /* word-level внутри строки — насыщенный, видно какое слово изменилось */
+  .d2h-del del, .d2h-change.d2h-del { background: rgba(248,81,73,.45); text-decoration: none; color: #f85149; }
+  .d2h-ins ins, .d2h-change.d2h-ins { background: rgba(63,185,80,.45); text-decoration: none; color: #3fb950; }
+  .d2h-changed { background: rgba(234,179,8,.18); }
+  /* плейсхолдеры напротив удалённых/добавленных — нейтральные */
+  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder { background: #161b22; color: #6e7681; }
+
+  /* все скроллбары внутри diff — вертикальный и горизонтальный */
+  #diff2html-root * { scrollbar-width: thin; scrollbar-color: #334155 #0d1117; }
+  #diff2html-root ::-webkit-scrollbar { width: 10px; height: 10px; }
+  #diff2html-root ::-webkit-scrollbar-track { background: #0d1117; }
+  #diff2html-root ::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  #diff2html-root ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  #diff2html-root ::-webkit-scrollbar-corner { background: #0d1117; }
+
   .config-pre {
     background: #0d1117; color: #c9d1d9; padding: 1rem;
     border-radius: 6px; font-family: monospace; font-size: 12px;
     border: 1px solid #334155;
     max-height: none; overflow: visible; white-space: pre;
   }
-
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen {% if user_role == 'viewer' %}viewer{% endif %}">
@@ -615,7 +618,8 @@ function renderConfigViewer(){
   const newLabel = `snap_${compareIdx}`;
 
   // 1. Генерируем unified diff через jsdiff
-  const patch = Diff.createTwoFilesPatch(oldLabel, newLabel, cur, cmp, '', '', {context: 3});
+  const fullCtx = Math.max(cur.split('\n').length, cmp.split('\n').length) + 10;
+  const patch = Diff.createTwoFilesPatch(oldLabel, newLabel, cur, cmp, '', '', {context: fullCtx});
 
   // 2. Рендерим через diff2html в side-by-side с нумерацией
   const html = Diff2Html.html(patch, {
