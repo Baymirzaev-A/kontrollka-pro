@@ -191,3 +191,39 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
         "last_collected": snmp_data["last_collected"],
         "config_history": snmp_data["config_history"]
     }
+
+@router.delete("/{device_id}")
+async def delete_device(device_id: int):
+    """Удаляет устройство из ClickHouse и Neo4j"""
+    import asyncpg
+    
+    # Получаем IP из PostgreSQL
+    conn = await asyncpg.connect(
+        host=os.getenv("POSTGRES_HOST", "postgres"),
+        database=os.getenv("POSTGRES_DB", "kontrollka"),
+        user=os.getenv("POSTGRES_USER", "kontrollka"),
+        password=os.getenv("POSTGRES_PASSWORD", "")
+    )
+    device_ip = await conn.fetchval("SELECT host FROM devices WHERE id = $1", device_id)
+    await conn.close()
+    
+    if not device_ip:
+        raise HTTPException(status_code=404, detail="Device not found")
+    
+    # Удаляем из ClickHouse
+    clickhouse = get_clickhouse_client()
+    try:
+        clickhouse.execute(f"ALTER TABLE kontrollka_metrics.device_snapshots DELETE WHERE ip = '{device_ip}'")
+        clickhouse.execute(f"ALTER TABLE kontrollka_metrics.interface_history DELETE WHERE device_ip = '{device_ip}'")
+    except Exception as e:
+        logger.error(f"ClickHouse delete error: {e}")
+    
+    # Удаляем из Neo4j
+    driver = get_neo4j_driver()
+    try:
+        with driver.session() as session:
+            session.run("MATCH (d:Device {ip: $ip}) DETACH DELETE d", ip=device_ip)
+    except Exception as e:
+        logger.error(f"Neo4j delete error: {e}")
+    
+    return {"success": True, "message": f"Device {device_ip} deleted from ClickHouse and Neo4j"}

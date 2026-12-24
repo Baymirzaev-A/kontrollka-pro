@@ -853,22 +853,45 @@ def api_device_add():
         return jsonify({'error': str(e)}), 400
 
 
-@app.route('/api/device/<int:device_id>/delete', methods=['POST'])
+@app.route('/device/<int:device_id>/delete')
 @login_required
-def delete_device(device_id):
-    """Удаляет устройство"""
+def delete_device_page(device_id):
     try:
+        # 1. Получаем IP устройства из PostgreSQL
+        device = db.get_device(device_id)
+        if not device:
+            return f"Устройство не найдено", 404
+        
+        device_ip = device['host']
+        
+        # 2. Удаляем из PostgreSQL
         db.delete_device(device_id)
-        invalidate_devices_cache()  # ← СБРАСЫВАЕМ КЕШ
-        socketio.emit('devices_updated', {
-            'action': 'delete',
-            'device_id': device_id,
-            'timestamp': datetime.now().isoformat()
-        })
-        logger.info(f"🗑️ Устройство удалено (ID: {device_id})")
-        return jsonify({'success': True})
+        
+        # 3. Удаляем из ClickHouse и Neo4j через Daria API
+        try:
+            import requests
+            daria_url = os.getenv('DARIA_API_URL', 'https://daria-api:8000')
+            response = requests.delete(
+                f'{daria_url}/api/devices/{device_id}',
+                timeout=10,
+                verify=False
+            )
+            if response.ok:
+                logger.info(f"Daria очистила ClickHouse и Neo4j для {device_ip}")
+            else:
+                logger.warning(f"Daria вернула {response.status_code} при удалении {device_ip}")
+        except Exception as e:
+            logger.error(f"Ошибка очистки Daria: {e}")
+        
+        # 4. Сбрасываем кеш и уведомляем клиентов
+        invalidate_devices_cache()
+        socketio.emit('devices_updated', {'action': 'delete', 'device_id': device_id})
+        
+        logger.info(f"Устройство удалено: {device['name']} (ID: {device_id}, IP: {device_ip})")
+        return redirect(url_for('devices_page'))
     except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 400
+        logger.error(f"Ошибка удаления устройства: {e}")
+        return f"Ошибка: {e}", 400
 
 
 # ==== API ДЛЯ ВЫПОЛНЕНИЯ КОМАНД ====
