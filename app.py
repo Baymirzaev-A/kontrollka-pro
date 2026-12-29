@@ -1586,16 +1586,6 @@ def cache_status():
         'expires_in': max(0, devices_cache['ttl'] - cache_age)
     })
 
-@app.route('/device/<int:device_id>/delete')
-@login_required
-def delete_device_page(device_id):
-    """Удаляет устройство"""
-    try:
-        db.delete_device(device_id)
-        return redirect(url_for('devices_page'))
-    except Exception as e:
-        return f"Ошибка: {e}", 400
-
 @app.route('/config/<int:config_id>/delete')
 @login_required
 def delete_config(config_id):
