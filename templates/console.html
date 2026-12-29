@@ -96,7 +96,7 @@ tailwind.config = {
   #device-info-content, #ports-content, #neighbors-content { flex: 1; min-height: 0; overflow-y: auto; }
   #configs-viewer { flex: 1; min-height: 0; overflow-y: auto; }
 
-  /* CodeMirror MergeView dark theme */
+  /* ===== CodeMirror MergeView ===== */
   #diff2html-root .CodeMirror {
     height: calc(100vh - 340px);
     background: #0d1117;
@@ -107,56 +107,59 @@ tailwind.config = {
   }
   #diff2html-root .CodeMirror-gutters { background: #0d1117; border-right: 1px solid #334155; }
   #diff2html-root .CodeMirror-linenumber { color: #6e7681; }
-  #diff2html-root .CodeMirror-lines, #diff2html-root .CodeMirror { background: #0d1117 !important; }
+  #diff2html-root .CodeMirror-lines { background: #0d1117; }
   #diff2html-root .CodeMirror-selected { background: #264f78; }
-  #diff2html-root .CodeMirror-cursor { border-left-color: #c9d1d9; }
-  #diff2html-root .CodeMirror-merge-pane { border-right: 1px solid #334155; background: #0d1117; }
+  #diff2html-root .CodeMirror-merge { border: none; }
+  #diff2html-root .CodeMirror-merge-pane { background: #0d1117; border-right: 1px solid #334155; }
   #diff2html-root .CodeMirror-merge-pane-rightmost { border-right: none; }
 
-  #diff2html-root .CodeMirror-merge-l-chunk { background: transparent !important; }
+  /* СКРЫТЬ КНОПКИ COPY (стрелочки =><= на чанках) */
+  #diff2html-root .CodeMirror-merge-copy,
+  #diff2html-root .CodeMirror-merge-copy-reverse,
+  #diff2html-root .CodeMirror-merge-copybuttons-left,
+  #diff2html-root .CodeMirror-merge-copybuttons-right {
+    display: none !important;
+  }
+
+  /* CHUNK — лавандовый полупрозрачный, чтобы word-level просвечивал */
+  #diff2html-root .CodeMirror-merge-l-chunk {
+    background: rgba(180, 170, 220, 0.20) !important;
+  }
   #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
   #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
 
+  /* СТРОКИ ИЗМЕНЕНИЙ — цветной фон */
   #diff2html-root .CodeMirror-merge-l-inserted,
-  #diff2html-root .CodeMirror-linebackground.CodeMirror-merge-l-inserted {
+  #diff2html-root .CodeMirror-merge-r-inserted {
     background-image: none !important;
-    background-color: rgba(63,185,80,.16) !important;
+    background-color: rgba(63,185,80,.30) !important;
   }
   #diff2html-root .CodeMirror-merge-l-deleted,
-  #diff2html-root .CodeMirror-linebackground.CodeMirror-merge-l-deleted {
+  #diff2html-root .CodeMirror-merge-r-deleted {
     background-image: none !important;
-    background-color: rgba(248,81,73,.16) !important;
+    background-color: rgba(248,81,73,.30) !important;
   }
 
-  /* WORD-LEVEL (конкретные слова) — насыщенный, это и есть «сплошняком выделено» */
-  #diff2html-root .cm-merge-ins,
-  #diff2html-root .CodeMirror-merge-l-inserted .cm-merge-ins {
-    background: rgba(63,185,80,.55) !important; color: #eaffea !important;
-  }
-  #diff2html-root .cm-merge-del,
-  #diff2html-root .CodeMirror-merge-l-deleted .cm-merge-del {
-    background: rgba(248,81,73,.55) !important; color: #ffeaea !important;
-  }
+  /* WORD-LEVEL — насыщенный (ты уже сделал ярче, это страховка) */
+  #diff2html-root .cm-merge-ins { background: rgba(63,185,80,.6) !important; color: #eaffea !important; }
+  #diff2html-root .cm-merge-del { background: rgba(248,81,73,.6) !important; color: #ffeaea !important; }
 
+  /* GAP — узкий разделитель (перебиваем 6% из merge.css) */
   #diff2html-root .CodeMirror-merge-gap {
-    background: #0d1117 !important;
     width: 20px !important;
     min-width: 20px !important;
+    background: #0d1117 !important;
     border-left: 1px solid #334155 !important;
     border-right: 1px solid #334155 !important;
   }
 
-  /* Кнопка на всю ширину gap */
-  #diff2html-root .CodeMirror-merge-gap .CodeMirror-merge-copy,
-  #diff2html-root .CodeMirror-merge-gap .CodeMirror-merge-copy-reverse {
-    width: 100% !important;
-    height: 20px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
+  /* Кнопка collapse внизу gap */
+  #diff2html-root .CodeMirror-merge-scrolllock {
+    color: #6e7681;
+    font-size: 14px;
   }
 
-  /* скроллбары внутри CM */
+  /* Скроллбары */
   #diff2html-root .CodeMirror-vscrollbar, #diff2html-root .CodeMirror-hscrollbar {
     scrollbar-width: thin; scrollbar-color: #334155 #0d1117;
   }
