@@ -126,7 +126,7 @@ tailwind.config = {
 
   /* CHUNK — лавандовый полупрозрачный, чтобы word-level просвечивал */
   #diff2html-root .CodeMirror-merge-l-chunk {
-    background: rgba(113, 187, 228, 0.5) !important;
+    background: rgba(131, 194, 227, 0.7) !important;
   }
   #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
   #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
@@ -140,18 +140,14 @@ tailwind.config = {
   #diff2html-root .CodeMirror-merge-l-deleted,
   #diff2html-root .CodeMirror-merge-r-deleted {
     background-image: none !important;
-    background-color: rgba(248,81,73,.90) !important;
+    background-color: rgba(201, 32, 23, 0.9) !important;
   }
-
-  /* WORD-LEVEL — насыщенный (ты уже сделал ярче, это страховка) */
-  #diff2html-root .cm-merge-ins { background: rgba(63,185,80,.90) !important; color: #eaffea !important; }
-  #diff2html-root .cm-merge-del { background: rgba(248,81,73,.90) !important; color: #ffeaea !important; }
 
   /* GAP — узкий разделитель (перебиваем 6% из merge.css) */
   #diff2html-root .CodeMirror-merge-gap {
     width: 4% !important;
     height: 100%;
-    background: #192e4e !important;
+    background: #1e293b !important;
     border-left: 1px solid #335455 !important;
     border-right: 1px solid #334155 !important;
   }
@@ -172,6 +168,13 @@ tailwind.config = {
   #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar-track { background: #0d1117; }
   #diff2html-root .CodeMirror-vscrollbar::-webkit-scrollbar-thumb,
   #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+
+  /* === ФИКС: карточка обтягивает дифф, gap = цвет карточки === */
+  #diff2html-root { --diff-h: calc(100vh - 340px); height: var(--diff-h); }
+  #diff2html-root .CodeMirror-merge { height: 100%; }
+  #diff2html-root .CodeMirror-merge-pane { height: 100%; }
+  #diff2html-root .CodeMirror { height: 100%; }
+  #diff2html-root .CodeMirror-merge-gap { height: 100%; background: #1e293b !important; }
 
   .config-pre {
     background: #0d1117; color: #c9d1d9; padding: 1rem;
