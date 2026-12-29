@@ -124,12 +124,12 @@ tailwind.config = {
     display: none !important;
   }
 
-  /* CHUNK — лавандовый полупрозрачный, чтобы word-level просвечивал */
+  /* CHUNK */
   #diff2html-root .CodeMirror-merge-l-chunk {
-    background: rgba(131, 194, 227, 0.7) !important;
+    background: rgba(162, 42, 176, 0.25) !important;
   }
-  #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
-  #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
+  #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid rgba(162, 42, 176, 0.6); }
+  #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid rgba(162, 42, 176, 0.6); }
 
   /* СТРОКИ ИЗМЕНЕНИЙ — цветной фон */
   #diff2html-root .CodeMirror-merge-l-inserted,
@@ -182,6 +182,13 @@ tailwind.config = {
     border: 1px solid #334155;
     max-height: none; overflow: visible; white-space: pre;
   }
+  /* Тёмный скроллбар одиночного конфига — в палитре приложения, как у diff */
+  #configs-viewer { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+  #configs-viewer::-webkit-scrollbar { width: 10px; height: 10px; }
+  #configs-viewer::-webkit-scrollbar-track { background: #0f172a; }
+  #configs-viewer::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  #configs-viewer::-webkit-scrollbar-thumb:hover { background: #475569; }
+  #configs-viewer::-webkit-scrollbar-corner { background: #0f172a; }
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen {% if user_role == 'viewer' %}viewer{% endif %}">
