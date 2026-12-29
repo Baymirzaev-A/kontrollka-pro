@@ -98,26 +98,98 @@ tailwind.config = {
   .d2h-wrapper { text-align: left; }
   .d2h-file-wrapper { border: none; background: transparent; }
   .d2h-file-header { display: none; }
-  .d2h-info { display: none; } /* убираем ханк @@ ... @@ */
-  .d2h-code-linenumber, .d2h-code-side-linenumber { background: #0d1117; color: #6e7681; border-color: #334155; }
-  .d2h-code-line, .d2h-code-side-line, .d2h-code-line-ctn, .d2h-file-side-diff, .d2h-file-diff { background: #0d1117; color: #c9d1d9; }
-  /* фон изменённой строки — светлый, равномерный (убирает тёмный хвост-квадрат) */
-  .d2h-del { background: rgba(248,81,73,.10); border-color: transparent; }
-  .d2h-ins { background: rgba(63,185,80,.10); border-color: transparent; }
-  /* word-level внутри строки — насыщенный, видно какое слово изменилось */
-  .d2h-del del, .d2h-change.d2h-del { background: rgba(248,81,73,.45); text-decoration: none; color: #f85149; }
-  .d2h-ins ins, .d2h-change.d2h-ins { background: rgba(63,185,80,.45); text-decoration: none; color: #3fb950; }
-  .d2h-changed { background: rgba(234,179,8,.18); }
-  /* плейсхолдеры напротив удалённых/добавленных — нейтральные */
-  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder { background: #161b22; color: #6e7681; }
+  .d2h-info { display: none; }
 
-  /* все скроллбары внутри diff — вертикальный и горизонтальный */
-  #diff2html-root * { scrollbar-width: thin; scrollbar-color: #334155 #0d1117; }
-  #diff2html-root ::-webkit-scrollbar { width: 10px; height: 10px; }
-  #diff2html-root ::-webkit-scrollbar-track { background: #0d1117; }
-  #diff2html-root ::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
-  #diff2html-root ::-webkit-scrollbar-thumb:hover { background: #475569; }
-  #diff2html-root ::-webkit-scrollbar-corner { background: #0d1117; }
+  /* Фиксированная ширина для номеров строк */
+  .d2h-code-linenumber, .d2h-code-side-linenumber {
+    background: #0d1117;
+    color: #6e7681;
+    border-color: #334155;
+    width: 50px;
+    min-width: 50px;
+    text-align: right;
+    padding-right: 10px;
+  }
+
+  /* Фон строк */
+  .d2h-code-line, .d2h-code-side-line, .d2h-code-line-ctn, .d2h-file-side-diff, .d2h-file-diff {
+    background: #0d1117;
+    color: #c9d1d9;
+  }
+
+  /* Изменённые строки — фон на всю ширину */
+  .d2h-del {
+    background: rgba(248,81,73,.15);
+    border-color: transparent;
+    display: block;
+  }
+  .d2h-ins {
+    background: rgba(63,185,80,.15);
+    border-color: transparent;
+    display: block;
+  }
+
+  /* Word-level внутри строки */
+  .d2h-del del, .d2h-change.d2h-del {
+    background: rgba(248,81,73,.5);
+    text-decoration: none;
+    color: #fff;
+    display: inline-block;
+    padding: 0 4px;
+  }
+  .d2h-ins ins, .d2h-change.d2h-ins {
+    background: rgba(63,185,80,.5);
+    text-decoration: none;
+    color: #fff;
+    display: inline-block;
+    padding: 0 4px;
+  }
+
+  .d2h-changed { background: rgba(234,179,8,.18); }
+
+  /* Плейсхолдеры */
+  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder {
+    background: #161b22;
+    color: #6e7681;
+  }
+
+  /* Скроллбары для diff2html */
+  #diff2html-root .d2h-file-side-diff,
+  #diff2html-root .d2h-file-diff,
+  #diff2html-root .d2h-code-wrapper {
+    scrollbar-width: thin;
+    scrollbar-color: #334155 #0d1117;
+  }
+
+  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar,
+  #diff2html-root .d2h-file-diff::-webkit-scrollbar,
+  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-track,
+  #diff2html-root .d2h-file-diff::-webkit-scrollbar-track,
+  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-track {
+    background: #0d1117;
+  }
+
+  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-thumb,
+  #diff2html-root .d2h-file-diff::-webkit-scrollbar-thumb,
+  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 6px;
+  }
+
+  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-thumb:hover,
+  #diff2html-root .d2h-file-diff::-webkit-scrollbar-thumb:hover,
+  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+  }
+
+  #diff2html-root ::-webkit-scrollbar-corner {
+    background: #0d1117;
+  }
 
   .config-pre {
     background: #0d1117; color: #c9d1d9; padding: 1rem;
@@ -641,11 +713,23 @@ function renderConfigViewer(){
   document.getElementById('diff2html-root').innerHTML = html;
 }
 function toggleDiffMode(){
-  diffMode=!diffMode;
-  document.getElementById('diffModeBtn').classList.toggle('bg-primary',diffMode);
-  document.getElementById('diffModeBtn').classList.toggle('text-white',diffMode);
-  document.getElementById('compareVersionContainer').classList.toggle('hidden',!diffMode);
-  if(!diffMode){ compareIdx=''; }
+  diffMode = !diffMode;
+  const btn = document.getElementById('diffModeBtn');
+  const cmpContainer = document.getElementById('compareVersionContainer');
+  const cmpSelect = document.getElementById('compareVersionSelect');
+  
+  if(diffMode){
+    btn.classList.add('bg-primary', 'text-white');
+    cmpContainer.classList.remove('hidden');
+    cmpSelect.value = '';
+    compareIdx = '';
+  } else {
+    btn.classList.remove('bg-primary', 'text-white');
+    cmpContainer.classList.add('hidden');
+    cmpSelect.value = '';
+    compareIdx = '';
+  }
+  
   renderConfigViewer();
 }
 function downloadCurrentConfig(){
@@ -679,6 +763,37 @@ document.addEventListener('DOMContentLoaded',()=>{
   refreshStatus();
   initSocket();
 });
+// Синхронизация скролла номеров строк и содержимого в diff2html
+function syncDiffScroll(){
+  const root = document.getElementById('diff2html-root');
+  if(!root) return;
+  
+  const lineNums = root.querySelectorAll('.d2h-code-linenumber, .d2h-code-side-linenumber');
+  const lineContent = root.querySelectorAll('.d2h-code-line, .d2h-code-side-line');
+  
+  // Находим контейнеры со скроллом
+  const scrollContainers = root.querySelectorAll('[style*="overflow"]');
+  scrollContainers.forEach(container => {
+    container.addEventListener('scroll', function(){
+      const parent = this.closest('.d2h-file-side-diff, .d2h-file-diff');
+      if(!parent) return;
+      
+      const lineNumContainer = parent.querySelector('.d2h-code-linenumber, .d2h-code-side-linenumber')?.closest('[style*="overflow"]');
+      const lineContentContainer = parent.querySelector('.d2h-code-line, .d2h-code-side-line')?.closest('[style*="overflow"]');
+      
+      if(lineNumContainer && lineContentContainer && lineNumContainer !== this){
+        lineNumContainer.scrollTop = this.scrollTop;
+      }
+    });
+  });
+}
+
+// Вызываем после рендера diff
+const origRenderConfigViewer = renderConfigViewer;
+renderConfigViewer = function(){
+  origRenderConfigViewer();
+  setTimeout(syncDiffScroll, 100);
+};
 </script>
 </body>
 </html>
