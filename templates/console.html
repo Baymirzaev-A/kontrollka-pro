@@ -6,9 +6,11 @@
 <title>{{ device.name }} — Kontrollka PRO</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/diff2html/3.4.48/diff2html.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/5.2.0/diff.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/diff2html/3.4.48/diff2html.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/merge/merge.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/diff_match_patch/20121119/diff_match_patch.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/merge/merge.min.js"></script>
 <script>
 tailwind.config = {
   darkMode: 'class',
@@ -94,102 +96,42 @@ tailwind.config = {
   #device-info-content, #ports-content, #neighbors-content { flex: 1; min-height: 0; overflow-y: auto; }
   #configs-viewer { flex: 1; min-height: 0; overflow-y: auto; }
 
-  /* diff2html dark theme */
-  .d2h-wrapper { text-align: left; }
-  .d2h-file-wrapper { border: none; background: transparent; }
-  .d2h-file-header { display: none; }
-  .d2h-info { display: none; }
-
-  /* Фиксированная ширина для номеров строк */
-  .d2h-code-linenumber, .d2h-code-side-linenumber {
-    background: #0d1117;
-    color: #6e7681;
-    border-color: #334155;
-    width: 50px;
-    min-width: 50px;
-    text-align: right;
-    padding-right: 10px;
-  }
-
-  /* Фон строк */
-  .d2h-code-line, .d2h-code-side-line, .d2h-code-line-ctn, .d2h-file-side-diff, .d2h-file-diff {
+  /* CodeMirror MergeView dark theme */
+  #diff2html-root .CodeMirror {
+    height: calc(100vh - 340px);
     background: #0d1117;
     color: #c9d1d9;
+    font-family: 'Consolas','Menlo','Courier New',monospace;
+    font-size: 12px;
+    line-height: 1.5;
   }
-
-  /* Изменённые строки — фон на всю ширину */
-  .d2h-del {
-    background: rgba(248,81,73,.15);
-    border-color: transparent;
-    display: block;
+  #diff2html-root .CodeMirror-gutters { background: #0d1117; border-right: 1px solid #334155; }
+  #diff2html-root .CodeMirror-linenumber { color: #6e7681; }
+  #diff2html-root .CodeMirror-lines { background: #0d1117; }
+  #diff2html-root .CodeMirror-selected { background: #264f78; }
+  #diff2html-root .CodeMirror-cursor { border-left-color: #c9d1d9; }
+  #diff2html-root .CodeMirror-merge-pane { border-right: 1px solid #334155; }
+  #diff2html-root .CodeMirror-merge-pane-rightmost { border-right: none; }
+  /* строки изменений */
+  #diff2html-root .CodeMirror-merge-l-inserted { background: rgba(63,185,80,.18); }
+  #diff2html-root .CodeMirror-merge-l-deleted { background: rgba(248,81,73,.18); }
+  #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
+  #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
+  /* word-level внутри строки */
+  #diff2html-root .CodeMirror-merge-l-inserted .cm-merge-ins { background: rgba(63,185,80,.5); color: #fff; }
+  #diff2html-root .CodeMirror-merge-l-deleted .cm-merge-del { background: rgba(248,81,73,.5); color: #fff; }
+  /* не нужны кнопки копирования в readonly */
+  #diff2html-root .CodeMirror-merge-copy, #diff2html-root .CodeMirror-merge-copy-reverse { display: none; }
+  /* скроллбары внутри CM */
+  #diff2html-root .CodeMirror-vscrollbar, #diff2html-root .CodeMirror-hscrollbar {
+    scrollbar-width: thin; scrollbar-color: #334155 #0d1117;
   }
-  .d2h-ins {
-    background: rgba(63,185,80,.15);
-    border-color: transparent;
-    display: block;
-  }
-
-  /* Word-level внутри строки */
-  .d2h-del del, .d2h-change.d2h-del {
-    background: rgba(248,81,73,.5);
-    text-decoration: none;
-    color: #fff;
-    display: inline-block;
-    padding: 0 4px;
-  }
-  .d2h-ins ins, .d2h-change.d2h-ins {
-    background: rgba(63,185,80,.5);
-    text-decoration: none;
-    color: #fff;
-    display: inline-block;
-    padding: 0 4px;
-  }
-
-  .d2h-changed { background: rgba(234,179,8,.18); }
-
-  /* Плейсхолдеры */
-  .d2h-emptyplaceholder, .d2h-code-side-emptyplaceholder {
-    background: #161b22;
-    color: #6e7681;
-  }
-
-  /* Скроллбары для diff2html */
-  #diff2html-root .d2h-file-side-diff,
-  #diff2html-root .d2h-file-diff,
-  #diff2html-root .d2h-code-wrapper {
-    scrollbar-width: thin;
-    scrollbar-color: #334155 #0d1117;
-  }
-
-  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar,
-  #diff2html-root .d2h-file-diff::-webkit-scrollbar,
-  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-track,
-  #diff2html-root .d2h-file-diff::-webkit-scrollbar-track,
-  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-track {
-    background: #0d1117;
-  }
-
-  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-thumb,
-  #diff2html-root .d2h-file-diff::-webkit-scrollbar-thumb,
-  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-thumb {
-    background: #334155;
-    border-radius: 6px;
-  }
-
-  #diff2html-root .d2h-file-side-diff::-webkit-scrollbar-thumb:hover,
-  #diff2html-root .d2h-file-diff::-webkit-scrollbar-thumb:hover,
-  #diff2html-root .d2h-code-wrapper::-webkit-scrollbar-thumb:hover {
-    background: #475569;
-  }
-
-  #diff2html-root ::-webkit-scrollbar-corner {
-    background: #0d1117;
-  }
+  #diff2html-root .CodeMirror-vscrollbar::-webkit-scrollbar,
+  #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar { width: 10px; height: 10px; }
+  #diff2html-root .CodeMirror-vscrollbar::-webkit-scrollbar-track,
+  #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar-track { background: #0d1117; }
+  #diff2html-root .CodeMirror-vscrollbar::-webkit-scrollbar-thumb,
+  #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
 
   .config-pre {
     background: #0d1117; color: #c9d1d9; padding: 1rem;
@@ -685,32 +627,28 @@ function renderConfigViewer(){
     return;
   }
 
-  const cmp = cfgText(compareIdx);
-  const oldLabel = `snap_${selectedIdx}`;
-  const newLabel = `snap_${compareIdx}`;
+    const cmp = cfgText(compareIdx);
+    const leftDate = new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString();
+    const rightDate = new Date(configsList[parseInt(compareIdx)].timestamp).toLocaleString();
 
-  // 1. Генерируем unified diff через jsdiff
-  const fullCtx = Math.max(cur.split('\n').length, cmp.split('\n').length) + 10;
-  const patch = Diff.createTwoFilesPatch(oldLabel, newLabel, cur, cmp, '', '', {context: fullCtx});
+    c.innerHTML = `<div class="bg-dark-card border border-dark-border rounded-xl p-4">
+      <div class="mb-3">
+        <h4 class="font-semibold text-sm">Diff: ${leftDate} vs ${rightDate}</h4>
+      </div>
+      <div id="diff2html-root"></div>
+    </div>`;
 
-  // 2. Рендерим через diff2html в side-by-side с нумерацией
-  const html = Diff2Html.html(patch, {
-    drawFileList: false,
-    matching: 'lines',          // ← алгоритм сопоставления строк (LCS)
-    outputFormat: 'side-by-side', // ← как на скрине NOC
-    renderNothingWhenEmpty: false,
-  });
-
-  const leftDate = new Date(configsList[parseInt(selectedIdx)].timestamp).toLocaleString();
-  const rightDate = new Date(configsList[parseInt(compareIdx)].timestamp).toLocaleString();
-  c.innerHTML = `<div class="bg-dark-card border border-dark-border rounded-xl p-4">
-    <div class="mb-3">
-      <h4 class="font-semibold text-sm">Diff: ${leftDate} vs ${rightDate}</h4>
-    </div>
-    <div id="diff2html-root" class="d2h-wrapper"></div>
-  </div>`;
-
-  document.getElementById('diff2html-root').innerHTML = html;
+    CodeMirror.MergeView(document.getElementById('diff2html-root'), {
+      value: cmp,
+      origLeft: cur,
+      lineNumbers: true,
+      readOnly: true,
+      highlightDifferences: true,
+      connect: "align",
+      collapseIdentical: 3,
+      allowInlineDeletion: true,
+      lineWrapping: false
+    });
 }
 function toggleDiffMode(){
   diffMode = !diffMode;
@@ -763,37 +701,6 @@ document.addEventListener('DOMContentLoaded',()=>{
   refreshStatus();
   initSocket();
 });
-// Синхронизация скролла номеров строк и содержимого в diff2html
-function syncDiffScroll(){
-  const root = document.getElementById('diff2html-root');
-  if(!root) return;
-  
-  const lineNums = root.querySelectorAll('.d2h-code-linenumber, .d2h-code-side-linenumber');
-  const lineContent = root.querySelectorAll('.d2h-code-line, .d2h-code-side-line');
-  
-  // Находим контейнеры со скроллом
-  const scrollContainers = root.querySelectorAll('[style*="overflow"]');
-  scrollContainers.forEach(container => {
-    container.addEventListener('scroll', function(){
-      const parent = this.closest('.d2h-file-side-diff, .d2h-file-diff');
-      if(!parent) return;
-      
-      const lineNumContainer = parent.querySelector('.d2h-code-linenumber, .d2h-code-side-linenumber')?.closest('[style*="overflow"]');
-      const lineContentContainer = parent.querySelector('.d2h-code-line, .d2h-code-side-line')?.closest('[style*="overflow"]');
-      
-      if(lineNumContainer && lineContentContainer && lineNumContainer !== this){
-        lineNumContainer.scrollTop = this.scrollTop;
-      }
-    });
-  });
-}
-
-// Вызываем после рендера diff
-const origRenderConfigViewer = renderConfigViewer;
-renderConfigViewer = function(){
-  origRenderConfigViewer();
-  setTimeout(syncDiffScroll, 100);
-};
 </script>
 </body>
 </html>
