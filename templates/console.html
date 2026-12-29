@@ -148,7 +148,7 @@ tailwind.config = {
     width: 4% !important;
     height: 100%;
     background: #1e293b !important;
-    border-left: 1px solid #335455 !important;
+    border-left: 1px solid #334155 !important;
     border-right: 1px solid #334155 !important;
   }
 
@@ -170,7 +170,7 @@ tailwind.config = {
   #diff2html-root .CodeMirror-hscrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
 
   /* === ФИКС: карточка обтягивает дифф, gap = цвет карточки === */
-  #diff2html-root { --diff-h: calc(100vh - 340px); height: var(--diff-h); }
+  #diff2html-root { height: var(--diff-h); }
   #diff2html-root .CodeMirror-merge { height: 100%; }
   #diff2html-root .CodeMirror-merge-pane { height: 100%; }
   #diff2html-root .CodeMirror { height: 100%; }
@@ -182,13 +182,41 @@ tailwind.config = {
     border: 1px solid #334155;
     max-height: none; overflow: visible; white-space: pre;
   }
-  /* Тёмный скроллбар одиночного конфига — в палитре приложения, как у diff */
-  #configs-viewer { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
-  #configs-viewer::-webkit-scrollbar { width: 10px; height: 10px; }
-  #configs-viewer::-webkit-scrollbar-track { background: #0f172a; }
-  #configs-viewer::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
-  #configs-viewer::-webkit-scrollbar-thumb:hover { background: #475569; }
-  #configs-viewer::-webkit-scrollbar-corner { background: #0f172a; }
+  /* Тёмные скроллбары вкладок — в палитре приложения, как у diff */
+  #configs-viewer::-webkit-scrollbar,
+  #device-info-content::-webkit-scrollbar,
+  #ports-content::-webkit-scrollbar,
+  #neighbors-content::-webkit-scrollbar { width: 10px; height: 10px; }
+
+  #configs-viewer::-webkit-scrollbar-track,
+  #device-info-content::-webkit-scrollbar-track,
+  #ports-content::-webkit-scrollbar-track,
+  #neighbors-content::-webkit-scrollbar-track { background: #0f172a; }
+
+  #configs-viewer::-webkit-scrollbar-thumb,
+  #device-info-content::-webkit-scrollbar-thumb,
+  #ports-content::-webkit-scrollbar-thumb,
+  #neighbors-content::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+
+  #configs-viewer::-webkit-scrollbar-thumb:hover,
+  #device-info-content::-webkit-scrollbar-thumb:hover,
+  #ports-content::-webkit-scrollbar-thumb:hover,
+  #neighbors-content::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+  #configs-viewer::-webkit-scrollbar-corner,
+  #device-info-content::-webkit-scrollbar-corner,
+  #ports-content::-webkit-scrollbar-corner,
+  #neighbors-content::-webkit-scrollbar-corner { background: #0f172a; }
+
+  /* Firefox: стандартные свойства. В Chrome они отключили бы webkit-вид,
+    поэтому применяем только там, где webkit-скроллбары не поддерживаются */
+  @supports not selector(::-webkit-scrollbar) {
+    #configs-viewer,
+    #device-info-content, #ports-content, #neighbors-content {
+      scrollbar-width: thin;
+      scrollbar-color: #334155 #0f172a;
+    }
+  }
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen {% if user_role == 'viewer' %}viewer{% endif %}">
