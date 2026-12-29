@@ -113,17 +113,20 @@ tailwind.config = {
   #diff2html-root .CodeMirror-merge-pane { border-right: 1px solid #334155; background: #0d1117; }
   #diff2html-root .CodeMirror-merge-pane-rightmost { border-right: none; }
 
-  /* ФОН СТРОК ИЗМЕНЕНИЙ — полупрозрачный, перебиваем дефолт merge.css (#b6f3b6 / #fbc7c7) */
+  #diff2html-root .CodeMirror-merge-l-chunk { background: transparent !important; }
+  #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
+  #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
+
   #diff2html-root .CodeMirror-merge-l-inserted,
   #diff2html-root .CodeMirror-linebackground.CodeMirror-merge-l-inserted {
-    background-color: rgba(63,185,80,.14) !important;
+    background-image: none !important;
+    background-color: rgba(63,185,80,.16) !important;
   }
   #diff2html-root .CodeMirror-merge-l-deleted,
   #diff2html-root .CodeMirror-linebackground.CodeMirror-merge-l-deleted {
-    background-color: rgba(248,81,73,.14) !important;
+    background-image: none !important;
+    background-color: rgba(248,81,73,.16) !important;
   }
-  #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
-  #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
 
   /* WORD-LEVEL (конкретные слова) — насыщенный, это и есть «сплошняком выделено» */
   #diff2html-root .cm-merge-ins,
@@ -135,17 +138,23 @@ tailwind.config = {
     background: rgba(248,81,73,.55) !important; color: #ffeaea !important;
   }
 
-  /* СРЕДНЯЯ ПОЛОСА (gap) — была белой и шириной 6em */
   #diff2html-root .CodeMirror-merge-gap {
     background: #0d1117 !important;
-    width: 2em !important;
+    width: 20px !important;
+    min-width: 20px !important;
     border-left: 1px solid #334155 !important;
     border-right: 1px solid #334155 !important;
-    cursor: ew-resize;
   }
-  #diff2html-root .CodeMirror-merge-gap svg { color: #6e7681; }
-  #diff2html-root .CodeMirror-merge-copy,
-  #diff2html-root .CodeMirror-merge-copy-reverse { display: none; }
+
+  /* Кнопка на всю ширину gap */
+  #diff2html-root .CodeMirror-merge-gap .CodeMirror-merge-copy,
+  #diff2html-root .CodeMirror-merge-gap .CodeMirror-merge-copy-reverse {
+    width: 100% !important;
+    height: 20px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
 
   /* скроллбары внутри CM */
   #diff2html-root .CodeMirror-vscrollbar, #diff2html-root .CodeMirror-hscrollbar {
