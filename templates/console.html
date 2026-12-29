@@ -97,8 +97,10 @@ tailwind.config = {
   #configs-viewer { flex: 1; min-height: 0; overflow-y: auto; }
 
   /* ===== CodeMirror MergeView ===== */
+  #diff2html-root { --diff-h: calc(100vh - 340px); }
+
   #diff2html-root .CodeMirror {
-    height: calc(100vh - 340px);
+    height: var(--diff-h);
     background: #0d1117;
     color: #c9d1d9;
     font-family: 'Consolas','Menlo','Courier New',monospace;
@@ -112,6 +114,7 @@ tailwind.config = {
   #diff2html-root .CodeMirror-merge { border: none; }
   #diff2html-root .CodeMirror-merge-pane { background: #0d1117; border-right: 1px solid #334155; }
   #diff2html-root .CodeMirror-merge-pane-rightmost { border-right: none; }
+  #diff2html-root .CodeMirror-merge-2pane .CodeMirror-merge-pane { width: 48%; }
 
   /* СКРЫТЬ КНОПКИ COPY (стрелочки =><= на чанках) */
   #diff2html-root .CodeMirror-merge-copy,
@@ -123,7 +126,7 @@ tailwind.config = {
 
   /* CHUNK — лавандовый полупрозрачный, чтобы word-level просвечивал */
   #diff2html-root .CodeMirror-merge-l-chunk {
-    background: rgba(180, 170, 220, 0.20) !important;
+    background: rgba(113, 187, 228, 0.5) !important;
   }
   #diff2html-root .CodeMirror-merge-l-chunk-start { border-top: 1px solid #334155; }
   #diff2html-root .CodeMirror-merge-l-chunk-end { border-bottom: 1px solid #334155; }
@@ -132,24 +135,24 @@ tailwind.config = {
   #diff2html-root .CodeMirror-merge-l-inserted,
   #diff2html-root .CodeMirror-merge-r-inserted {
     background-image: none !important;
-    background-color: rgba(63,185,80,.30) !important;
+    background-color: rgba(63,185,80,.90) !important;
   }
   #diff2html-root .CodeMirror-merge-l-deleted,
   #diff2html-root .CodeMirror-merge-r-deleted {
     background-image: none !important;
-    background-color: rgba(248,81,73,.30) !important;
+    background-color: rgba(248,81,73,.90) !important;
   }
 
   /* WORD-LEVEL — насыщенный (ты уже сделал ярче, это страховка) */
-  #diff2html-root .cm-merge-ins { background: rgba(63,185,80,.6) !important; color: #eaffea !important; }
-  #diff2html-root .cm-merge-del { background: rgba(248,81,73,.6) !important; color: #ffeaea !important; }
+  #diff2html-root .cm-merge-ins { background: rgba(63,185,80,.90) !important; color: #eaffea !important; }
+  #diff2html-root .cm-merge-del { background: rgba(248,81,73,.90) !important; color: #ffeaea !important; }
 
   /* GAP — узкий разделитель (перебиваем 6% из merge.css) */
   #diff2html-root .CodeMirror-merge-gap {
-    width: 20px !important;
-    min-width: 20px !important;
-    background: #0d1117 !important;
-    border-left: 1px solid #334155 !important;
+    width: 4% !important;
+    height: 100%;
+    background: #192e4e !important;
+    border-left: 1px solid #335455 !important;
     border-right: 1px solid #334155 !important;
   }
 
