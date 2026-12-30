@@ -1,12 +1,11 @@
-# Kontrollka PRO — Корпоративная система управления сетевым оборудованием и серверами
+# Kontrollka PRO — корпоративная система управления сетевым оборудованием и серверами
+
+**Kontrollka PRO** — веб-приложение для централизованного управления сетевым оборудованием
+и Linux-серверами: интерактивная консоль, скрипты, конфигурации с diff-сравнением,
+автоматический сбор данных (DARIA), топология сети, статусы в реальном времени и полный аудит.
 
 ---
 
-## 📋 О проекте
-
-**Kontrollka PRO** — это веб-приложение для централизованного управления сетевым оборудованием и Linux-серверами. Позволяет выполнять команды, запускать скрипты, сохранять конфигурации, отслеживать статус устройств и вести полный аудит действий пользователей.
-
----
 ## 📸 Скриншоты
 
 ![Главная страница](images/status.jpg)
@@ -19,56 +18,216 @@
 
 ![Интеграция Ansible](images/ansible_playbook.jpg)
 
+---
+
+## 🏗️ Архитектура
+
+```
+┌────────────────────────────┐        ┌─────────────────────────────────┐
+│  kontrollka (Flask)        │        │  DARIA (FastAPI)                │
+│  UI, консоль (netmiko),    │        │  daria-api: REST, статусы       │
+│  скрипты, аудит, AD/роли,  │◄──────►│  daria-worker: сбор данных      │
+│  Celery (расписание,       │ Redis  │  (отдельный контейнер)          │
+│  Ansible)                  │        └───────────────┬─────────────────┘
+└─────────────┬──────────────┘                        │
+              │                                SNMP (net-snmp CLI)
+   PostgreSQL │                                SSH (scrapli + asyncssh)
+   (реестр    │                                       │
+   устройств) │                              ┌────────▼────────┐
+              │                              │  Сетевые        │
+   Neo4j Community (топология: устройства,   │  устройства     │
+   интерфейсы, связи LLDP/CDP)               └─────────────────┘
+   ClickHouse (снапшоты, история интерфейсов и конфигов)
+   Redis (очередь задач, pub/sub → WebSocket в UI)
+```
+
+- **Основное приложение** (`app.py`, Flask + SocketIO) — UI, консоль, скрипты, аудит,
+  Celery-beat для расписаний и Ansible.
+- **DARIA** (`daria/`) — отдельный сервис сбора: API + worker. Сбор вынесен из API-процесса
+  в worker-контейнер через Redis-очередь, поэтому тяжёлый опрос не влияет на отзывчивость API.
+- **PostgreSQL** — реестр устройств (источ правды для списка и credentials).
+- **Neo4j Community** (GPLv3, свободная) — граф топологии.
+- **ClickHouse** — история снапшотов и интерфейсов, версии конфигураций.
+
+## 🔄 Как работает сбор данных (DARIA)
+
+1. **Запуск**: массовый опрос — **только по расписанию** `DARIA_SCHEDULE` (cron, по умолчанию
+   `0 2 * * 0` — воскресенье 2:00) через Celery-beat. Одиночный опрос устройства — кнопкой
+   «Опросить сейчас» в окошке «Последний сбор». Ручного массового запуска из UI нет.
+2. **Очередь**: задача попадает в Redis (`daria:tasks`), worker забирает её и пишет статус
+   (`queued → running → completed/failed`) с per-device ошибками.
+3. **Параллелизм**: устройства собираются через `asyncio.gather` (семафор 20),
+   бюджет 180 с на устройство; недоступное устройство отваливается за ~2 с и не тормозит остальные.
+4. **SNMP-транспорт**: `snmpbulkwalk -On -t 1 -r 1` — один walk на колонку, числовые OID,
+   индекс берётся из суффикса OID (join таблиц по реальному ifIndex). Честные v1/v2c/v3,
+   per-device credentials (колонки в БД, fallback на env).
+5. **Коллекторы** (стандартные MIB-и, вендор-специфика минимальна):
+   - интерфейсы: IF-MIB + ifXTable, enum-маппинг типов/статусов, скорости >4G из ifHighSpeed;
+   - соседи: LLDP (3-частный индекс + lldpLocPortTable), CDP (2-частный индекс);
+   - serial: ENTITY-MIB, шасси (entPhysicalClass=3); firmware: sysDescr + regex профиля.
+6. **Вендор**: реестр `vendors/registry.yaml` (41 префикс sysObjectID) → профиль
+   `vendors/profiles/*.yaml` (наследование default → vendor). Профиль — только отклонения
+   от стандартов; честный вендор работает без профиля.
+7. **Конфигурации — только по SSH** (scrapli+asyncssh для платформ ядра/community,
+   generic asyncssh с промптом из профиля для остальных). Команды, paging и нормализация —
+   в профиле вендора. Нормализация срезает шум (timestamps, «Building configuration»),
+   поэтому diff между версиями показывает реальные изменения; в историю пишется только
+   изменившийся конфиг. SNMP-copy (CISCO-CONFIG-COPY-MIB + TFTP) **удалён**: RW-community
+   и plaintext-TFTP не нужны, индустриальный стандарт (Oxidized/RANCID) — CLI по SSH.
+8. **Хранение и UI**: Neo4j (топология; соседи резолвятся по chassis-id/sysname в реальные
+   узлы, неизвестные — ghost-узлы, схлопываются при сборе соседа), ClickHouse (снапшоты),
+   Redis pub/sub → обновление UI без перезагрузки. Вкладка «Соседи» показывает имя соседа
+   ссылкой на его страницу, если он есть в базе.
+9. **Статусы**: «Последний сбор» — кнопка с окошком: одиночный опрос этого устройства +
+   результат последнего планового опроса для этого устройства; ошибки раскрываются кликом.
+   Полный отчёт по всем устройствам — на Dashboard (свёрнут по умолчанию, поиск по IP,
+   фильтр, раскрытие ошибок, скачивание CSV).
+
+## 🛠️ Что исправлено и переработано (рефакторинг DARIA)
+
+- Последовательный сбор → параллельный с бюджетами; сбор вынесен из API в worker.
+- Блокирующий netmiko внутри event loop → нативный asyncio (scrapli + asyncssh).
+- Сотни `snmpget`-процессов на устройство → один bulkwalk на колонку.
+- Дефолтные ~6 с таймауты SNMP → `-t 1 -r 1` + kill зависших процессов по бюджету.
+- `-Oqv` терял индексы → `-On`, join по реальному ifIndex (разреженные индексы шасси/стеков).
+- Вечные «unknown» статусов портов → сбор ifAdminStatus/ifOperStatus + enum-маппинг.
+- LLDP/CDP с одночастным индексом `range(1,100)` → реальные 3-/2-частные индексы.
+- Мусорные узлы соседей `{ip: sysName}` → резолвинг по chassis-id, ghost-узлы схлопываются.
+- Подмена v1→v2c и глобальная community → честные версии и per-device credentials.
+- Конфиги: SSH-first вместо SNMP-copy; нормализация + дедупликация истории; diff без шума.
+- ClickHouse-клиент обёрнут в `asyncio.to_thread`; Neo4j пишет батчами UNWIND.
+- Neo4j enterprise → **Community (GPLv3)** — полностью свободная, enterprise-функции не использовались.
+- Удалены мёртвые зависимости (netmikro) и опасные команды (`cat /etc/passwd` как «конфиг»).
+- Проверено вживую на containerlab-лабе (`labs/snmp-lab/`): FRR+snmpd+lldpd, v2c и **v3 (authPriv)**,
+  конфиги FRR через vtysh, топология, статусы, отчёты. 40 автотестов на реальных SNMP-дампах.
+
+## 🔌 Поддерживаемые устройства
+
+### Сбор информации по SNMP — мультивендорный по умолчанию
+
+Коллекторы работают по **стандартным MIB-ам** (IF-MIB, ifXTable, LLDP-MIB, CDP, ENTITY-MIB),
+поэтому информация собирается с любого вендора, реализующего стандарты, — профиль не нужен.
+Реестр вендоров: **41 префикс sysObjectID** (Cisco, Huawei, Juniper, Arista, Nokia, Eltex,
+MikroTik, ZTE, QTECH, BDCOM, SNR, H3C, HP, Dell, Extreme, Brocade/Ruckus, Fortinet, D-Link,
+TP-Link, Ubiquiti, Linux/net-snmp, FRR и др.).
+
+### Сбор конфигураций по SSH — 21 профиль
+
+| Вендор / ОС | Платформа / транспорт | Команда |
+|---|---|---|
+| Cisco IOS/IOS-XE | scrapli `cisco_iosxe` | `show running-config` |
+| Cisco NX-OS / IOS-XR / ASA | scrapli `cisco_nxos` / `cisco_iosxr` / `cisco_asa` | `show running-config` |
+| Huawei VRP / SmartAX | community `huawei_vrp` / `huawei_smartax` | `display current-configuration` |
+| Juniper JunOS | scrapli `juniper_junos` | `show configuration \| display set` |
+| Arista EOS | scrapli `arista_eos` | `show running-config` |
+| Nokia SR-OS / SR Linux | community `nokia_sros` / `nokia_srlinux` | `admin display-config` |
+| MikroTik RouterOS | community `mikrotik_routeros` | `export` |
+| Eltex ESR | community `eltex_esr` | `show running-config` |
+| Eltex MES / ZTE / QTECH / Dell / Extreme / Brocade | generic asyncssh (промпт/paging из профиля) | `show running-config` и др. |
+| Fortinet FortiOS | community `fortinet_fortios` | `show full-configuration` |
+| HP Comware / H3C | community `hp_comware` | `display current-configuration` |
+| Alcatel AOS / Aruba AOS-CX / D-Link | community | `show running-config` |
+| **FRRouting** | generic asyncssh (vtysh) | `show running-config` |
+| Linux-серверы | конфиги не собираются (сознательно) | — |
+
+**Будет ли работать в мультивендорной среде?** Да: стандартные MIB-и + реестр + наследуемые
+профили + generic-fallback. Новый вендор добавляется данными, не кодом: строка в registry.yaml,
+профиль (если есть отклонения), фикстура `snmpwalk -On` + golden-тест. Неизвестный вендор
+с честными MIB-ами собирается без профиля; конфиг — через generic-профиль с промптом.
+
+### Консоль и скрипты (основное приложение)
+
+Netmiko 4.6 — 60+ типов устройств (Cisco, Huawei, Juniper, Arista, HP/Aruba, Dell, Extreme,
+Fortinet, Alcatel/Nokia, Brocade/Ruckus, Eltex, MikroTik и др.), Linux-серверы с отдельными
+credentials и SSH-ключами, generic terminal server. Для FRR консоль подключается как linux
+(shell — vtysh).
+
+## 👥 Ролевая модель
+
+| Роль | Консоль | Скрипты | Конфигурации | Управление пользователями | Аудит | Ansible |
+|------|---------|---------|--------------|---------------------------|-------|---------|
+| **Admin** | ✅ | ✅ | ✅ Полный доступ | ✅ | ✅ | ✅ |
+| **Operator** | ✅ | ✅ | ✅ Просмотр и сохранение | ❌ | ❌ | ❌ |
+| **Viewer** | ✅ | ❌ | ✅ Просмотр | ❌ | ❌ | ❌ |
+
+Active Directory / LDAP + локальный режим; маппинг ролей через группы AD
+(`AD_GROUP_ADMIN`, `AD_GROUP_OPERATOR`, `AD_GROUP_VIEWER` в `.env`).
+
 ## 🚀 Ключевые возможности
 
-### Функционал и изменения
-- Поддерживает работу со всеми устройствами, с которыми работает Netmiko
-- Новый diff сравнение конфигураций 
-- Новый дизайн
+- CRUD устройств, импорт из CSV/Excel с предпросмотром, поиск и фильтры.
+- Групповые команды (до 40 устройств), Python-скрипты, запрет опасных команд в консоли.
+- Конфигурации: сохранение, просмотр, скачивание, поиск, **diff-сравнение версий**.
+- TCP-ping статусы (работает при закрытом ICMP), WebSocket real-time, оптимизация по видимым устройствам.
+- Аудит всех команд и действий; страница аудита для админов.
+- Ansible playbook'и асинхронно через Celery (интеграция в стадии тестирования).
+- Кеширование устройств/статусов, пагинация, PostgreSQL + Redis, Gunicorn.
 
-### Управление устройствами и серверами
-- CRUD операции с устройствами и серверами
-- Отдельные учетные данные для серверов (логин/пароль/SSH-ключ)
-- Групповые команды на нескольких устройствах (до 40 за раз, количество можно изменить)
-- Python-скрипты для автоматизации
-- Импорт устройств из CSV/Excel с предпросмотром
-- Поиск и фильтрация по имени, IP, описанию, назначению (роутер/коммутатор/файрвол/сервер)
+## 📦 Установка
 
-### Аутентификация и безопасность
-- **Active Directory / LDAP** + локальный режим
-- **Ролевая модель**: Admin / Operator / Viewer
-- Маппинг ролей через группы AD
-- **HTTPS** с поддержкой сертификатов
-- **HSTS** для защиты от downgrade атак
-- Запрет опасных команд в консоли (save, write, configure, reload и др.)
+### Локально (разработка)
 
-### Мониторинг и статусы
-- **TCP ping** (проверка порта SSH) — работает даже когда ICMP заблокирован
-- **WebSocket** для real-time обновления статусов
-- Автоматическая проверка статусов (каждые 15-60 секунд)
-- Статусы загружаются только для видимых устройств (оптимизация)
+```bash
+git clone https://github.com/Baymirzaev-A/kontrollka-pro.git
+cd kontrollka-pro
+python -m venv venv && venv\Scripts\activate   # Windows; Linux: source venv/bin/activate
+pip install -r requirements.txt
+cp .env.template .env                          # отредактируйте .env
+python app.py                                  # http(s)://localhost:5000, admin/admin
+```
 
-### Конфигурации и история
-- Сохранение конфигураций с указанием пользователя (только для сетевого оборудования)
-- Просмотр и скачивание конфигураций
-- Поиск по содержимому конфигураций
-- История команд с пагинацией
+### Docker (production)
 
-### Аудит
-- Логирование всех команд: кто, когда, на каком устройстве/сервере выполнил
-- Сохранение информации о том, кто сохранил конфигурацию
-- Отдельная страница аудита для администраторов
+```bash
+cp .env.production.template .env               # SECRET_KEY, DEVICE_*, DB_PASSWORD, REDIS_URL...
+docker network create kontrollka_network
+docker compose -f docker-compose.yml -f docker-compose.ucmdb.yml up -d --build
+```
 
-### Масштабирование
-- Кеширование устройств (TTL 300 сек)
-- Кеширование статусов (TTL 15-60 сек)
-- Пагинация для истории и конфигураций
-- Готов к работе с PostgreSQL и Redis
-- Поддержка Gunicorn + eventlet для production
-- Асинхронное выполнение Ansible playbook'ов через Celery — веб-интерфейс не блокируется
+Поднимаются: kontrollka (UI), celery-worker/beat, postgres, redis, neo4j (Community),
+clickhouse, daria-api, daria-worker. HTTPS — сертификаты в `certs/` (см. dockerfile).
 
-### ВНИМАНИЕ! ИНТЕГРАЦИЯ С ANSIBLE НАХОДИТСЯ НА СТАДИИ ТЕСТИРОВАНИЯ!
+Основные переменные `.env`:
 
+```bash
+SECRET_KEY=...                      # openssl rand -hex 32
+AUTH_MODE=local                     # local / ldap
+DEVICE_USERNAME=admin               # SSH для сетевого оборудования
+DEVICE_PASSWORD=...
+DARIA_SCHEDULE=0 2 * * 0            # cron массового опроса (только расписание)
+SNMP_COMMUNITY=public               # fallback; per-device значения — в карточке устройства
+DATABASE_URL=postgresql://kontrollka:...@postgres:5432/kontrollka
+REDIS_URL=redis://redis:6379
+```
+
+### Тесты и лаборатория
+
+```bash
+pip install -r daria/requirements-dev.txt
+pytest                              # 40 тестов на реальных SNMP-дампах (daria/tests/fixtures)
+```
+
+`labs/snmp-lab/` — containerlab-лаба (FRR + snmpd + lldpd, v2c/v3) для живой проверки сбора:
+развёртывание, регистрация устройств и проверка — в `labs/snmp-lab/README.md`.
+
+## 🛡️ Безопасность
+
+- HTTPS + HSTS, ролевая модель, проверка сессии, аудит действий.
+- Запрет опасных команд в консоли (save, write, configure, reload, shutdown, reboot...).
+- Сбор конфигов только по SSH; **RW-community и TFTP не используются**.
+- Per-device SNMP credentials; пароли узлов лаборатории не хранятся в репозитории.
+
+## 🧰 Технологии
+
+| Компонент | Технология |
+|-----------|------------|
+| Backend UI | Flask 3.1, SQLAlchemy 2.0, Flask-SocketIO, eventlet |
+| Консоль/скрипты | Netmiko 4.6 (60+ вендоров) |
+| Сбор данных | DARIA: FastAPI, asyncio, net-snmp CLI, scrapli + asyncssh |
+| Очереди/расписание | Celery 5.6, Redis |
+| Базы | PostgreSQL, Neo4j Community 5, ClickHouse 24.3 |
+| Аутентификация | LDAP3 / локальная, ролевая модель |
+| Deploy | Docker, docker-compose, Gunicorn |
 
 ## Лицензия
 
@@ -91,355 +250,3 @@ Kontrollka PRO распространяется под лицензией **Elas
 - Не раскрывать свои модификации кода
 
 [Полный текст лицензии](LICENSE)
-
-## 🏗️ Технологии
-
-| Компонент | Технология |
-|-----------|------------|
-| **Backend** | Flask 3.1.3, SQLAlchemy 2.0.48 |
-| **Сетевое взаимодействие** | Netmiko 4.6.0 (60+ вендоров) |
-| **Асинхронные задачи** | Celery 5.6.0, Redis (брокер/бекенд) |
-| **База данных** | SQLite (разработка) / PostgreSQL (production) |
-| **WebSocket** | Flask-SocketIO, eventlet 0.40.3 |
-| **Аутентификация** | LDAP3, python-dotenv |
-| **Импорт** | Pandas, openpyxl |
-| **Deploy** | Docker, docker-compose, Gunicorn |
-
----
-
-## 🔌 Поддерживаемые вендоры и системы
-
-### Сетевое оборудование
-
-| Категория | Вендоры |
-|-----------|---------|
-| **Cisco** | IOS, IOS-XE, NX-OS, IOS-XR, ASA |
-| **Huawei** | VRP, VRPv8 (CloudEngine), OLT |
-| **Juniper** | JunOS |
-| **Arista** | EOS |
-| **HP / Aruba** | ProCurve, Comware, ArubaOS |
-| **Dell** | Force10, OS10, PowerConnect |
-| **Extreme** | EXOS, ERS, NOS |
-| **Fortinet** | FortiGate |
-| **Alcatel / Nokia** | SR-OS |
-| **Brocade / Ruckus** | FastIron, NetIron |
-| **Eltex** | ESP, ESR |
-
-### Серверы
-
-| Тип | Описание |
-|-----|----------|
-| **Linux / Unix** | Полная поддержка SSH (Ubuntu, CentOS, Debian, RHEL и др.) |
-| **Generic Terminal Server** | Любые устройства с CLI через SSH |
-
-> 💡 **Для серверов:**
-> - Используются отдельные учетные данные (логин/пароль или SSH-ключ)
-> - Кнопка "Сохранить конфиг" скрыта
-> - Доступны стандартные Linux-команды (`ls`, `df`, `systemctl`, `cat`, `grep` и др.)
-
----
-
-## 👥 Ролевая модель
-
-| Роль | Консоль | Скрипты | Конфигурации | Управление пользователями | Аудит | Ansible |
-|------|---------|---------|--------------|---------------------------|-------|---------|
-| **Admin** | ✅ Выполнение команд | ✅ Запуск и управление | ✅ Полный доступ | ✅ | ✅ | ✅ |
-| **Operator** | ✅ Выполнение команд | ✅ Запуск скриптов | ✅ Просмотр и сохранение | ❌ | ❌ | ❌ |
-| **Viewer** | ✅ Выполнение команд | ❌ Не видит вкладку | ✅ Просмотр | ❌ | ❌ | ❌ |
-
-### Маппинг групп Active Directory
-
-В файле `.env` настраивается соответствие групп AD ролям:
-
-```bash
-# Группа администраторов (полный доступ)
-AD_GROUP_ADMIN=CN=Network-Admins,OU=Groups,DC=company,DC=local
-
-# Группа операторов (выполнение команд и скриптов)
-AD_GROUP_OPERATOR=CN=Network-Operators,OU=Groups,DC=company,DC=local
-
-# Группа наблюдателей (только консоль и просмотр)
-AD_GROUP_VIEWER=CN=Network-Viewers,OU=Groups,DC=company,DC=local
-```
-
-### 🔧 Настройки (.env)
-
-```bash
-# Основные настройки
-SECRET_KEY=сгенерируйте-случайную-строку
-
-# Режим аутентификации: local / ldap
-AUTH_MODE=local
-
-# Учетные данные для сетевого оборудования
-DEVICE_USERNAME=admin
-DEVICE_PASSWORD=DefHccb01
-DEVICE_ENABLE=
-
-# Учетные данные для серверов (Linux/Unix)
-SERVER_USERNAME=root
-SERVER_PASSWORD=
-# SERVER_KEY_FILE=/path/to/ssh/key.pem
-
-# База данных (SQLite для разработки, PostgreSQL для production)
-DATABASE_URL=sqlite:///devices.db
-# DATABASE_URL=postgresql://user:pass@localhost:5432/kontrollka
-
-# Redis для координации WebSocket (опционально)
-# REDIS_URL=redis://localhost:6379
-
-# HTTPS (опционально)
-SSL_CERT=certs/cert.pem
-SSL_KEY=certs/key.pem
-
-# Хост и порт
-HOST=0.0.0.0
-PORT=5000
-
-# LDAP (если AUTH_MODE=ldap)
-# LDAP_SERVER=ldap://dc.company.local
-# LDAP_DOMAIN=company
-# LDAP_BASE_DN=DC=company,DC=local
-# LDAP_BIND_USER=CN=service,OU=Users,DC=company,DC=local
-# LDAP_BIND_PASSWORD=password
-
-```
-
-# 📦 Установка и настройка
-
-## Вариант 1: Локальная установка (разработка)
-1. Клонирование репозитория
-```bash
-git clone https://github.com/Baymirzaev-A/kontrollka-pro.git
-cd kontrollka-pro
-```
-2. Создание виртуального окружения
-bash
-### Linux / macOS
-python3.13 -m venv venv
-source venv/bin/activate
-
-### Windows
-python -m venv venv
-venv\Scripts\activate
-3. Установка зависимостей
-```bash
-pip install -r requirements.txt
-```
-4. Настройка окружения
-```bash
-cp .env.template .env
-Отредактируйте .env:
-```
-
-```bash
-# Обязательно: сгенерируйте секретный ключ
-SECRET_KEY=$(openssl rand -hex 32)
-
-# Режим аутентификации (local / ldap)
-AUTH_MODE=local
-
-# Учетные данные для оборудования
-DEVICE_USERNAME=admin
-DEVICE_PASSWORD=DefHccb01
-
-# База данных (SQLite для разработки)
-DATABASE_URL=sqlite:///devices.db
-```
-
-5. Запуск приложения
-```bash
-python app.py
-Приложение будет доступно по адресу: https://localhost:5000 (если настроены сертификаты) или http://localhost:5000
-
-Логин по умолчанию: admin / admin
-```
-## Вариант 2: Установка через Docker (рекомендуется для production)
-1. Клонирование репозитория
-```bash
-git clone https://github.com/Baymirzaev-A/kontrollka-pro.git
-cd kontrollka-pro
-```
-2. Настройка окружения
-```bash
-cp .env.production.template .env
-```
-Отредактируйте .env:
-
-```bash
-# Обязательно: сгенерируйте секретный ключ
-SECRET_KEY=$(openssl rand -hex 32)
-
-# Режим аутентификации
-AUTH_MODE=local
-
-# Учетные данные для оборудования
-DEVICE_USERNAME=admin
-DEVICE_PASSWORD=DefHccb01
-
-# PostgreSQL (для production)
-DATABASE_URL=postgresql://kontrollka:${DB_PASSWORD}@postgres:5432/kontrollka
-DB_PASSWORD=secure_password
-
-# Redis (для WebSocket между workers)
-REDIS_URL=redis://redis:6379
-
-```
-
-3. HTTPS
-
-ДЛЯ ЗАПУСКА HTTPS ТРЕБУЕТСЯ РАСКОММЕНТИРОВАТЬ СТРОКУ В dockerfile:
-```dockerfile
-CMD ["gunicorn", "-c", "gunicorn.conf.py", "--certfile=/app/certs/cert.pem", "--keyfile=/app/certs/key.pem", "app:app"]
-```
-Создание папки для сертификатов
-```bash
-mkdir certs
-
-# Поместите ваши сертификаты в папку certs/
-# certs/cert.pem - сертификат
-# certs/key.pem - приватный ключ
-
-```
-Обязательно создаем сеть для контейнеров
-```bash
-docker network create kontrollka_network
-````
-
-
-4. Запуск контейнеров
-```bash
-docker-compose up -d
-```
-5. Проверка работы
-```bash
-docker-compose logs -f kontrollka
-Приложение будет доступно по адресу: https://ваш-сервер:5000
-```
-
-### 📈 Масштабирование
-
-### Для большинства случаев (до 50 пользователей)
-
-По умолчанию используется **1 worker** и **10 потоков**. Этого достаточно для одновременной работы 10–20 администраторов.
-
-Конфигурация в `gunicorn.conf.py`:
-
-```python
-workers = 1
-threads = 10
-```
-Если требуется больше одновременных пользователей, можно увеличить количество потоков или добавить workers.
-
-1. Увеличить количество потоков
-В файле .env добавьте:
-
-```bash
-GUNICORN_WORKERS=1
-GUNICORN_THREADS=40
-```
-Это позволит обрабатывать больше запросов параллельно, но все они будут идти через один порт (5000).
-
-2. Использовать несколько workers + Nginx
-Для более высокой нагрузки (50+ пользователей) рекомендуется использовать 4 workers и Nginx.
-Редактируем файлы:
-docker-compose.prod.yml
-```yaml
-ports:
-  - "5000:5000"
-  - "5001:5001"
-  - "5002:5002"
-  - "5003:5003"
-```
-gunicorn.conf.py
-```python
-bind = ["0.0.0.0:5000", "0.0.0.0:5001", "0.0.0.0:5002", "0.0.0.0:5003"] - для большего количества воркеров
-```
-3. Для обеспечения отзывчивости веб-интерфейса при выполнении длительных операций (Ansible playbook'и могут выполняться от 30 секунд до 10+ минут) в проекте используется асинхронная очередь задач на базе Celery и Redis.
-Преимущества:
-Неблокирующая архитектура — веб-сервер не ждет выполнения playbook'ов
-Параллельное выполнение — до 15 задач одновременно (3 воркера × 5 потоков)
-Отказоустойчивость — Celery автоматически перезапускает упавшие задачи
-Масштабирование — количество воркеров и потоков настраивается через .env:
-
-```bash
-CELERY_WORKERS=3
-CELERY_CONCURRENCY=5
-```
-
-### 🔧 Настройка после установки
-Первый вход
-Откройте браузер по адресу https://ваш-сервер:5000 (или http://... если HTTPS не настроен)
-
-Войдите с учетными данными: admin / admin
-
-!РЕКОМЕНДУЕТСЯ ИСПОЛЬЗОВАТЬ ДОМЕННЫЕ УЗ ЧЕРЕЗ НАСТРОЙКУ .ENV В ЧАСТИ LDAP!
-
-Добавление устройств
-Нажмите "➕ Добавить устройство"
-
-Заполните поля:
-
-Имя — любое удобное название
-
-IP адрес — IP или hostname устройства
-
-Тип устройства — выберите из списка (Cisco, Huawei, Juniper и др.)
-
-Назначение — роутер, коммутатор, файрвол, сервер
-
-Нажмите "Сохранить"
-
-Импорт устройств из CSV
-Нажмите "📥 Импорт из CSV/Excel"
-
-Выберите файл с колонками: name, host, device_type, port, description, purpose
-
-Нажмите "Предпросмотр" для проверки
-
-Нажмите "Импортировать"
-
-### ⚙️ Настройка LDAP/AD
-В .env установите AUTH_MODE=ldap
-
-Заполните параметры LDAP:
-
-```bash
-LDAP_SERVER=ldap://dc.company.local
-LDAP_DOMAIN=company
-LDAP_BASE_DN=DC=company,DC=local
-LDAP_BIND_USER=CN=service,OU=Users,DC=company,DC=local
-LDAP_BIND_PASSWORD=password
-AD_GROUP_ADMIN=CN=Network-Admins,OU=Groups,DC=company,DC=local
-AD_GROUP_OPERATOR=CN=Network-Operators,OU=Groups,DC=company,DC=local
-AD_GROUP_VIEWER=CN=Network-Viewers,OU=Groups,DC=company,DC=local
-```
-Перезапустите приложение
-
-### 🔄 Обновление
-Через Git
-```bash
-cd /path/to/kontrollka-pro
-git pull
-pip install -r requirements.txt --upgrade
-# перезапустить приложение
-```
-Через Docker
-```bash
-docker-compose down
-docker-compose pull
-docker-compose up -d --build
-```
-
-### 🛡️ Безопасность
-HTTPS с автоматическим редиректом
-
-HSTS заголовки
-
-Запрет опасных команд в консоли (save, write, configure, reload, system-view, shutdown, reboot)
-
-Проверка сессии перед каждым запросом
-
-Ролевая модель доступа
-
-Аудит всех действий
