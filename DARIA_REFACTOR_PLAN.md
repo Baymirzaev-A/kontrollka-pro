@@ -177,6 +177,37 @@ Zabbix — LLD и per-device credentials.
 
 ---
 
+## Живой прогон (2026-12-30, VM linux-server)
+
+Лаба: containerlab 0.84.0, 3 узла FRR (quay.io/frrouting/frr:containerlab-10.7.1)
++ snmpd/lldpd (образ frr-snmp, Alpine), spine-1/spine-2/leaf-1,
+mgmt в сети kontrollka_network (172.18.0.101–103). Файлы лабы: `~/snmp-lab` на VM
+(топология по мотивам test-assignment/dc-mini; cEOS не использован — образ требует
+аккаунта Arista, на VM мало диска). Устройства зарегистрированы в Postgres (id 6–8).
+
+Подтверждено вживую:
+- SNMP-транспорт: сбор 8 устройств параллельно, недоступные (10.0.0.x) не тормозят сбор.
+- Интерфейсы: реальные разреженные ifIndex (1, 2, 315, 317), enum-маппинг
+  (softwareLoopback/ethernetCsmacd), admin/oper = up/up, скорости корректны.
+- LLDP: 3-частные индексы разобраны, имена портов из locPortTable/remPortDescr,
+  соседи резолвятся в реальные узлы — **ghost-узлов нет**, рёбра точно соответствуют
+  физическим линкам лабы (leaf-1:eth1↔spine-1:eth2 и т.д.).
+- Worker через Redis-очередь: API отвечает мгновенно, сбор в отдельном контейнере.
+
+Найдено и исправлено живым прогоном (коммиты 1395165, d5ebcf6):
+- worker не инициализировал Neo4j/ClickHouse (это делал lifespan API) — фикс в worker.main();
+- `get_neo4j_driver()` вызывал async verify_connectivity без await — убрано;
+- LLDP local/remote port показывал MAC (PortId subtype=mac) — теперь PortDescr.
+
+Осталось проверить на реальном сетевом железе (не Linux-лабе):
+- SSH-сбор конфигов (scrapli/generic) — linux-профиль конфиги не собирает;
+- serial шасси (ENTITY-MIB), firmware вендорских regex;
+- paging generic-профилей Eltex MES/ZTE/QTECH.
+Известное ограничение: устаревшие рёбра CONNECTS_TO не удаляются автоматически
+(при смене представления порта старые рёбра остаются; на лабе почищены разово).
+
+---
+
 ## Критерии готовности (сквозные)
 1. State up/up в UI, 10G-скорости корректны.
 2. Соседи непустые, узлы в Neo4j без мусорных дублей.
