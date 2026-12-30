@@ -1,0 +1,183 @@
+# План рефакторинга DARIA: универсальный сбор данных
+
+Дата: 2026-12-30. Ветка: `feature/ucmdb`.
+Цель: неблокирующий, проверяемый, вендор-универсальный сбор (SNMP + SSH) в DARIA
+без изменения контракта хранения (Neo4j / ClickHouse / Redis / UI) и без затрагивания
+основного приложения (`app.py` остаётся на netmiko — интерактивная консоль).
+
+---
+
+## Диагноз (подтверждено кодом)
+
+| Проблема | Где |
+|---|---|
+| Устройства собираются последовательно (`for device: await`), семафоры 200/50 не насыщаются | `discovery.py: collect_all_devices()` |
+| Синхронный `ConnectHandler` внутри `async def` блокирует event loop (gunicorn `-w 1`) | `discovery.py: _get_config_ssh()` |
+| `snmpget/snmpwalk -Oqv`: нет `-t/-r` (мёртвое устройство висит ~6 с на запрос), теряются индексы OID | `discovery.py: _snmp_get/_snmp_walk/_snmp_set` |
+| v1 молча становится v2c; community глобальная из env, per-device нет | `_snmp_*`, модель `devices` (database.py:32 — только `snmp_version`) |
+| ifIndex = `enumerate(names, start=1)` вместо реального индекса из суффикса OID; 7 snmpget-процессов на порт | `_get_interfaces()` |
+| `admin_status`/`oper_status` не собираются → вечный "unknown" в UI | `_get_interfaces()` → `_save_*` |
+| LLDP/CDP: одночастный индекс `range(1,100)`; реальный LLDP — 3-частный, CDP — 2-частный | `_get_lldp_neighbors()`, `_get_cdp_neighbors()` |
+| Узел-сосед keyed по `sysName` → мусорные дубли в Neo4j | `_save_to_neo4j()`: `MERGE (n:Device {ip: $neighbor_id})` |
+| Cisco config-copy: колонки сдвинуты относительно CISCO-CONFIG-COPY-MIB (Protocol=1, SourceFileType=2, DestFileType=3, ServerAddress=4, FileName=5, State=9, RowStatus=14); polling не той колонки | `CONFIG_MIBS['cisco']`, `_get_config_snmp()` |
+| Знание о вендорах в 4 местах: if-цепочка `_get_vendor()` (5 вендоров), мёртвая `_vendor_from_oid()` (20, не вызывается), `vendor_oids.yaml`, словари `CONFIG_MIBS` + `commands` | `discovery.py`, `oid_resolver.py` |
+| `netmikro` в requirements, но нигде не импортируется; `'linux': 'cat /etc/passwd'` — не конфиг | requirements, `_get_config_ssh()` |
+| Сбор крутится в API-процессе, конкурирует с запросами | `start_scan()` + gunicorn `-w 1` |
+
+Уже готово (не переделывать): `config_history` в `api/devices.py`; ClickHouse-запрос интерфейсов валиден.
+
+---
+
+## Целевая архитектура
+
+```
+daria/app/
+├── transport/
+│   ├── base.py          # протоколы: SnmpTransport.get/walk/bulk → {index: value}
+│   │                    #           SshTransport.exec(commands) → outputs
+│   ├── snmp_cli.py      # реализация №1: snmpget/snmpbulkwalk -On -t 1 -r 1,
+│   │                    # честный v1/v2c/v3, парсинг суффикса OID = индекс
+│   ├── snmp_pysnmp.py   # реализация №2 (позже): pysnmp 7, asyncio-нативный
+│   └── ssh_scrapli.py   # scrapli + asyncssh; платформа/команды из профиля вендора
+├── vendors/
+│   ├── registry.yaml    # префикс sysObjectID (+ regex sysDescr) → вендор → профиль
+│   └── profiles/        # default.yaml → huawei.yaml → huawei_s5731.yaml → device override
+│       └── *.yaml       # fallback-OID, ssh-команды, paging, нормализация конфига,
+│                        # параметры config-copy MIB
+├── collectors/
+│   ├── base.py          # коллектор декларирует нужные walk-колонки; получает joined-данные
+│   ├── interfaces.py    # IF-MIB + ifXTable, join по реальному ifIndex, enum-маппинг
+│   ├── neighbors.py     # LLDP (3-частный индекс + lldpLocPortTable), CDP (2-частный)
+│   ├── entity.py        # serial: entPhysicalClass=chassis; firmware: SoftwareRev + regex профиля
+│   └── config.py        # SSH-first (scrapli), SNMP-copy только где поддержано, нормализация + хэш
+└── services/
+    └── discovery.py     # оркестратор: gather по устройствам, бюджеты времени, запись в БД
+```
+
+Принципы:
+1. **Стандартные MIB-и — дефолт, профиль — только отклонения.** Новый вендор, честно
+   реализующий IF-MIB/LLDP-MIB/ENTITY-MIB, работает без строки в профилях (capability probing).
+2. **Один bulkwalk на колонку на устройство**, коллекторы получают уже joined-данные
+   (модель snmp_exporter: walk-списки + lookups по индексу).
+3. **Наследование профилей** `default → vendor → model → device` (модель шаблонов Zabbix).
+4. **Контракт геттеров как у NAPALM, реализация своя** — коллектор не знает, SNMP это или SSH.
+5. **CLI остаётся fallback навсегда**, pysnmp 7 — переключение одной строкой, не на критическом пути.
+
+Заимствуем: LibreNMS — OS-определение как данные; snmp_exporter — join по суффиксу OID;
+Netdisco/SNMP::Info — разбор LLDP/CDP-индексов; Oxidized — per-OS команды + нормализация конфигов;
+Zabbix — LLD и per-device credentials.
+
+---
+
+## Фазы
+
+### Фаза 0 — фикстуры и чистка (без изменения поведения)
+- [x] Фикстуры получены из открытого источника: `daria/tests/fixtures/librenms/` —
+      10 записей реальных железок из LibreNMS `tests/snmpsim` (формат `.snmprec`: `OID|type|value`).
+      Покрытие: Huawei S5720 + шасси CE12804, Cisco 2960x (CDP) + шасси 6500 + C9300,
+      Eltex MES2324P (LLDP), Juniper EX4200 VC, MikroTik CRS317 (LLDP), Arista 7010TX, Nexus 93180YC.
+      Описание и пробелы — в `fixtures/librenms/README.md` (лицензия источника GPL-3.0, сохранять атрибуцию).
+- [ ] Парсер фикстур `.snmprec` → `{oid: (type, value)}` для тестов транспорта/коллекторов.
+- [ ] Убрать `netmikro` из обоих requirements (не используется).
+- [ ] Убрать `'linux': 'cat /etc/passwd'` из словаря команд.
+- [ ] Каркас `daria/tests/` + pytest в dev-зависимости.
+- [ ] (Желательно, не блокер) Свои дампы с живых S5731/Eltex нашей прошивки в
+      `fixtures/live/` — финальная верификация в конце фаз 2–3. ZTE — только живой дамп.
+
+**Проверка:** дампы лежат (готово), `pytest` запускается (пустой набор — ок).
+
+### Фаза 1 — транспорт SNMP
+- [ ] `transport/base.py`: протокол `get(oid) -> value`, `walk(base_oid) -> {index_suffix: value}`,
+      credentials как параметр (не env внутри транспорта).
+- [ ] `transport/snmp_cli.py`: `snmpbulkwalk -On -t 1 -r 1` (v2c/v3), `snmpwalk` для v1,
+      честный `-v1`, парсинг числовых OID, суффикс после base = индекс (строкой, поддерживает
+      многочастные индексы). Таймаут процесса = бюджет, kill при зависании.
+- [ ] Per-device credentials: колонки `snmp_community`, `snmp_v3_*` в модели `devices`
+      (database.py) + миграция; fallback на env для обратной совместимости.
+- [ ] Юнит-тесты парсера на фикстурах: индексы, кавычки, Hex-STRING, многострочные значения.
+
+**Проверка:** `pytest daria/tests` — парсер отдаёт `{index: value}` по дампам всех вендоров;
+ручной прогон против живой железки: недоступный IP отваливается за ~2 с, не за 6×N.
+
+### Фаза 2 — коллекторы поверх транспорта
+- [ ] `collectors/interfaces.py`: walk ifName/ifType/ifSpeed/ifAdminStatus/ifOperStatus +
+      ifXTable (ifHighSpeed, ifAlias); join по реальному ifIndex; enum-маппинг
+      (ifType → строка, admin/oper → up/down/testing); скорости >4G из ifHighSpeed.
+- [ ] `collectors/neighbors.py`: LLDP — обход remTable по реальному 3-частному индексу,
+      local port name из lldpLocPortTable; CDP — 2-частный индекс.
+- [ ] `collectors/entity.py`: serial — entPhysicalClass=chassis(3) → entPhysicalSerialNum;
+      firmware — entSoftwareRev + regex из профиля (существующие паттерны перенести).
+- [ ] Оркестратор: `asyncio.gather` по устройствам с семафором + per-device бюджет времени.
+- [ ] Golden-тесты: дамп фикстуры → ожидаемые interfaces/neighbors/serial (JSON-эталоны).
+
+**Проверка:** на фикстурах — корректные индексы, up/up, 10G-скорости, непустые соседи,
+serial = шасси. На живой сети: параллельный сбор, одно «мёртвое» устройство не тормозит остальные.
+
+### Фаза 3 — вендоры и конфиги (SSH без netmiko)
+- [ ] `vendors/registry.yaml`: префиксы sysObjectID → вендор (40+, оживить мёртвую карту
+      `_vendor_from_oid`), regex sysDescr как второй шанс. Удалить if-цепочку `_get_vendor`.
+- [ ] `vendors/profiles/*.yaml`: наследование default→vendor→model; ssh-команды, paging,
+      нормализация конфига (срезать timestamps, «Building configuration», счётчики — чтобы
+      diff в UI не мусорил).
+- [ ] `transport/ssh_scrapli.py`: `scrapli[asyncssh]` + `scrapli-community`
+      (Cisco/Juniper/Arista — ядро; Huawei VRP/MikroTik — community; Eltex/ZTE — generic-драйвер
+      с промптом/командами из нашего профиля). Таймауты transport/ops.
+- [ ] `collectors/config.py`: SSH-first; SNMP-copy только Cisco — исправить колонки по
+      CISCO-CONFIG-COPY-MIB (State=9: 1=waiting/2=running/3=successful/4=failed;
+      активация RowStatus=14 createAndGo=4, destroy=6), RW-community.
+- [ ] Хэш нормализованного конфига: новая версия в ClickHouse только при изменении.
+- [ ] Убрать `netmiko`, `paramiko` из `daria/requirements.txt` (paramiko остаётся только если
+      нужен asyncssh-совместимость — проверить; asyncssh самодостаточен).
+- [ ] Тесты: профили парсятся, наследование работает, нормализация на реальных конфигах.
+
+**Проверка:** сбор конфига с живой Cisco/Huawei/Eltex; event loop не блокируется
+(параллельный сбор с одним «мёртвым» SSH-устройством — API отвечает); повторный сбор
+без изменений не создаёт новую версию конфига; diff в UI чистый.
+
+### Фаза 4 — идентичность соседей и вынос сбора из API
+- [ ] Резолвинг соседа: chassis-id/MAC/serial → поиск среди известных устройств
+      (Postgres-реестр + собранные serial) → ребро между реальными узлами;
+      не найден — узел unresolved, схлопывается при следующем сборе.
+      Убрать `MERGE (n:Device {ip: sysName})`.
+- [ ] Сбор — в отдельный worker-контейнер (тот же образ, другая команда) + очередь на Redis
+      (arq или существующий Redis); API только ставит задачи и отдаёт статус.
+- [ ] Пер-устройство/пер-коллектор статус ошибок в ответе API (частично есть — довести).
+
+**Проверка:** в Neo4j нет узлов-соседей с ip=hostname; топология в UI связная;
+долгий сбор не влияет на latency API.
+
+### Фаза 5 — доводка
+- [ ] Документация: как добавить вендора (дамп + профиль + тест), как переключить SNMP-транспорт.
+- [ ] (Опционально) `transport/snmp_pysnmp.py` на pysnmp 7 за тем же протоколом; CLI — fallback.
+- [ ] (Опционально) новые коллекторы-плагины: PoE, DOM-оптика, BGP — по той же схеме.
+
+---
+
+## Критерии готовности (сквозные)
+1. State up/up в UI, 10G-скорости корректны.
+2. Соседи непустые, узлы в Neo4j без мусорных дублей.
+3. Serial = шасси, firmware распознан.
+4. Вкладка «Конфигурации»: история версий, diff без шума.
+5. Event loop не блокируется: параллельный сбор с «мёртвым» SSH-устройством не тормозит остальные.
+6. Недоступное устройство отваливается за свой таймаут (~2 с SNMP), а не за 6 с × N запросов.
+7. `pytest daria/tests` зелёный на фикстурах всех вендоров.
+
+## Что НЕ меняется
+- `app.py` и его netmiko (консоль, скрипты, dynamic device types).
+- Схемы ClickHouse (`device_snapshots`, `interface_history`) и контракт `/api/devices/{id}`
+  (добавления полей — можно, удаления — нельзя).
+- Redis-канал `daria:device:updated` и SocketIO-мост во Flask.
+- Основной docker-compose; правки только в `docker-compose.ucmdb.yml` (worker-сервис, фаза 4).
+
+## Риски
+| Риск | Митигция |
+|---|---|
+| Eltex/ZTE нет в scrapli-community | generic-драйвер + промпт/команды в нашем YAML-профиле; проверить на фикстуре конфига |
+| pysnmp 7 «опять не взлетит» | не на критическом пути: CLI — первая и постоянная реализация |
+| Фикстуры чужие (LibreNMS, GPL), прошивки могут отличаться от наших | парсер/индексы стандартные; свои дампы с живых S5731/Eltex — финальная верификация; ZTE — только живой дамп |
+| Миграция per-device credentials трогает общее приложение | колонки nullable + fallback на env; поведение старых устройств не меняется |
+| SNMP-copy конфигов требует RW-community | SSH-first; SNMP-copy — opt-in per device |
+
+## Порядок работ
+Фазы строго по номерам; внутри фазы — задачи сверху вниз. Каждая фаза заканчивается
+проверкой из своего блока и коммитом. Фаза 0 требует участия пользователя (дампы с железок).

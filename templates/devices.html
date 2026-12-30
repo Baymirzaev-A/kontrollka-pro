@@ -67,6 +67,16 @@ tailwind.config = {
   .toast.success { background: #16a34a; } .toast.error { background: #dc2626; } .toast.info { background: #2563eb; }
   .toast.out { opacity: 0; transform: translateX(120%); }
   @keyframes slideIn { from { opacity: 0; transform: translateX(120%); } to { opacity: 1; transform: translateX(0); } }
+  /* Тёмные скроллбары во всех контейнерах страницы */
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: #0f172a; }
+  *::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  *::-webkit-scrollbar-thumb:hover { background: #475569; }
+  *::-webkit-scrollbar-corner { background: #0f172a; }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+  }
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen">

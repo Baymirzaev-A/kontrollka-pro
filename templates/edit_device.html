@@ -22,6 +22,17 @@ tailwind.config = {
   .btn { transition: all 0.15s ease; }
   .form-input { transition: border-color 0.15s ease; }
   .form-input:focus { border-color: #3b82f6; outline: none; }
+
+  /* Тёмные скроллбары во всех контейнерах страницы */
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: #0f172a; }
+  *::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  *::-webkit-scrollbar-thumb:hover { background: #475569; }
+  *::-webkit-scrollbar-corner { background: #0f172a; }
+
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+}
 </style>
 </head>
 <body class="bg-dark-bg text-dark-text min-h-screen">
