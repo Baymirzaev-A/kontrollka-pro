@@ -18,10 +18,14 @@ async def get_devices(
     driver = get_neo4j_driver()
 
     if vendor:
-        query = "MATCH (d:Device {vendor: $vendor}) RETURN d SKIP $offset LIMIT $limit"
+        query = ("MATCH (d:Device {vendor: $vendor}) "
+                 "WHERE d.unresolved IS NULL OR d.unresolved = false "
+                 "RETURN d SKIP $offset LIMIT $limit")
         params = {"vendor": vendor, "offset": offset, "limit": limit}
     else:
-        query = "MATCH (d:Device) RETURN d SKIP $offset LIMIT $limit"
+        query = ("MATCH (d:Device) "
+                 "WHERE d.unresolved IS NULL OR d.unresolved = false "
+                 "RETURN d SKIP $offset LIMIT $limit")
         params = {"offset": offset, "limit": limit}
 
     async with driver.session() as session:
@@ -162,7 +166,8 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
     async with driver.session() as session:
         neighbors_result = await session.run("""
             MATCH (d:Device {ip: $ip})-[r:CONNECTS_TO]->(n:Device)
-            RETURN n.ip as neighbor_id, r.local_port as local_port, r.remote_port as remote_port, r.protocol as protocol
+            RETURN CASE WHEN n.unresolved THEN coalesce(n.sysname, n.ip) ELSE n.ip END as neighbor_id,
+                   r.local_port as local_port, r.remote_port as remote_port, r.protocol as protocol
         """, ip=device_ip)
         async for record in neighbors_result:
             neighbors.append({

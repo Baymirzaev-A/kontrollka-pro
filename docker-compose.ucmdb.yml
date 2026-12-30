@@ -63,6 +63,7 @@ services:
       - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
       - TFTP_SERVER=${TFTP_SERVER}
       - TFTP_DIR=${TFTP_DIR}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       # SNMP (поддерживаются оба режима)
       - SNMP_VERSION=${SNMP_VERSION}
       - SNMP_COMMUNITY=${SNMP_COMMUNITY}
@@ -95,6 +96,42 @@ services:
 # - 8 воркеров = 8+ ядер CPU
 # Формула: workers = (2 × количество ядер) или чуть больше для пиков
 
+
+  daria-worker:
+    build: ./daria
+    container_name: kontrollka_daria_worker
+    restart: always
+    environment:
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD:-changeme}
+      - CLICKHOUSE_HOST=clickhouse
+      - CLICKHOUSE_PORT=9000
+      - CLICKHOUSE_USER=kontrollka
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-changeme}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=kontrollka
+      - POSTGRES_USER=kontrollka
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - DEVICE_USERNAME=${DEVICE_USERNAME:-admin}
+      - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
+      - TFTP_SERVER=${TFTP_SERVER}
+      - TFTP_DIR=${TFTP_DIR}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - SNMP_COMMUNITY=${SNMP_COMMUNITY}
+      - SNMP_V3_USER=${SNMP_V3_USER}
+      - SNMP_V3_AUTH_PROTOCOL=${SNMP_V3_AUTH_PROTOCOL}
+      - SNMP_V3_AUTH_PASSWORD=${SNMP_V3_AUTH_PASSWORD}
+      - SNMP_V3_PRIV_PROTOCOL=${SNMP_V3_PRIV_PROTOCOL}
+      - SNMP_V3_PRIV_PASSWORD=${SNMP_V3_PRIV_PASSWORD}
+    depends_on:
+      neo4j:
+        condition: service_started
+      clickhouse:
+        condition: service_healthy
+    networks:
+      - kontrollka_network
+    command: python -m app.worker
 
   tftp:
     image: pghalliday/tftp:latest

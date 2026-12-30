@@ -1,23 +1,34 @@
+import os
+
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from app.models.device import ScanRequest, ScanStatus
 from app.services.discovery import DiscoveryEngine
 from app.core.db import get_clickhouse_client
+from app import queue
 import uuid
 
 router = APIRouter()
-engine = DiscoveryEngine()
+
+# Для dev без worker-контейнера: DARIA_WORKER_INPROCESS=1 — сбор в процессе API (старое поведение)
+INPROCESS = os.getenv("DARIA_WORKER_INPROCESS", "") == "1"
+engine = DiscoveryEngine() if INPROCESS else None
 
 
 @router.post("/scan", response_model=ScanStatus)
 async def start_scan(request: ScanRequest, background_tasks: BackgroundTasks):
     task_id = str(uuid.uuid4())
-    background_tasks.add_task(engine.start_scan, task_id, request.dict())
+    if INPROCESS:
+        background_tasks.add_task(engine.start_scan, task_id, request.dict())
+    else:
+        await queue.enqueue({"task_id": task_id, **request.dict()})
     return ScanStatus(task_id=task_id, status="started", devices_found=0)
 
 
 @router.get("/scan/{task_id}/status", response_model=ScanStatus)
 async def get_scan_status(task_id: str):
-    status = engine.get_status(task_id)
+    status = await queue.get_status(task_id)
+    if status is None and INPROCESS:
+        status = engine.get_status(task_id)
     if not status:
         raise HTTPException(status_code=404, detail="Task not found")
     return ScanStatus(task_id=task_id, **status)
@@ -29,9 +40,9 @@ async def get_device_configs(ip: str, per_page: int = 100):
     clickhouse = get_clickhouse_client()
 
     result = clickhouse.execute("""
-        SELECT config, last_collected 
-        FROM device_snapshots 
-        WHERE ip = %(ip)s 
+        SELECT config, last_collected
+        FROM device_snapshots
+        WHERE ip = %(ip)s
         ORDER BY last_collected DESC
         LIMIT %(limit)s
     """, {"ip": ip, "limit": per_page})
@@ -47,28 +58,20 @@ async def get_device_configs(ip: str, per_page: int = 100):
 
     return {"items": items, "total": len(items), "page": 1, "pages": 1}
 
+
 @router.post("/collect/{device_id}")
 async def collect_device_manual(device_id: str, background_tasks: BackgroundTasks):
-    background_tasks.add_task(engine.collect_single_device, device_id)
+    if INPROCESS:
+        background_tasks.add_task(engine.collect_single_device, device_id)
+    else:
+        await queue.enqueue({"task_id": str(uuid.uuid4()), "device_id": device_id})
     return {"status": "started", "device_id": device_id}
+
 
 @router.post("/collect-all")
 async def collect_all_devices_manual(background_tasks: BackgroundTasks):
-    background_tasks.add_task(engine.collect_all_devices)
-    return {"status": "completed"}
-
-
-@router.get("/task/{task_id}/status")
-async def get_task_status(task_id: str):
-    """Получить статус Celery задачи"""
-    from celery.result import AsyncResult
-    from celery_app import app as celery_app
-
-    result = AsyncResult(task_id, app=celery_app)
-    return {
-        "task_id": task_id,
-        "status": result.status,
-        "ready": result.ready(),
-        "successful": result.successful() if result.ready() else None,
-        "result": result.result if result.ready() else None
-    }
+    if INPROCESS:
+        background_tasks.add_task(engine.collect_all_devices)
+    else:
+        await queue.enqueue({"task_id": str(uuid.uuid4())})
+    return {"status": "started"}

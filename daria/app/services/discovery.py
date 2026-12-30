@@ -160,6 +160,8 @@ class DiscoveryEngine:
 
         current_time = datetime.now()
         sysname = self.clean_value(await transport.get("1.3.6.1.2.1.1.5.0") or "")
+        # Собственный chassis-id устройства (lldpLocChassisId) — ключ резолвинга соседей
+        lldp_chassis_id = self.clean_value(await transport.get("1.0.8802.1.1.2.1.3.2.0") or "")
 
         data = {
             "ip": ip,
@@ -173,6 +175,7 @@ class DiscoveryEngine:
             "interfaces": interfaces or [],
             "neighbors": neighbors or [],
             "sysname": sysname,
+            "lldp_chassis_id": lldp_chassis_id,
             "config": config or "",
             "last_collected": current_time
         }
@@ -395,6 +398,21 @@ class DiscoveryEngine:
                 return vendor
         return "Unknown"
 
+    async def _resolve_neighbor_ip(self, session, neighbor: dict, own_ip: str):
+        """Ищем реальное устройство по chassis-id / sysname / name / ip (как Netdisco)."""
+        chassis = neighbor.get("neighbor_chassis") or ""
+        neighbor_id = neighbor.get("neighbor_id") or ""
+        result = await session.run("""
+            MATCH (n:Device)
+            WHERE (n.unresolved IS NULL OR n.unresolved = false)
+              AND n.ip <> $own_ip
+              AND (($chassis <> '' AND n.lldp_chassis_id = $chassis)
+                   OR n.sysname = $neighbor_id OR n.name = $neighbor_id OR n.ip = $neighbor_id)
+            RETURN n.ip AS ip LIMIT 1
+        """, chassis=chassis, neighbor_id=neighbor_id, own_ip=own_ip)
+        record = await result.single()
+        return record["ip"] if record else None
+
     async def _save_to_neo4j(self, data: dict):
         """Сохранение в Neo4j"""
         driver = get_neo4j_driver()
@@ -409,9 +427,24 @@ class DiscoveryEngine:
                     d.location = $location,
                     d.contact = $contact,
                     d.sysname = $sysname,
+                    d.lldp_chassis_id = $lldp_chassis_id,
+                    d.unresolved = false,
                     d.config = $config,
                     d.last_collected = $last_collected
             """, **data)
+
+            # Схлопываем ghost-узлы прошлых сборов: переносим рёбра на реальное устройство
+            if data.get("lldp_chassis_id"):
+                await session.run("""
+                    MATCH (d:Device {ip: $ip})
+                    MATCH (g:Device {unresolved: true, lldp_chassis_id: $chassis})
+                    MATCH (src)-[r:CONNECTS_TO]->(g)
+                    MERGE (src)-[nr:CONNECTS_TO {local_port: r.local_port}]->(d)
+                    SET nr.protocol = r.protocol,
+                        nr.remote_port = r.remote_port,
+                        nr.last_seen = r.last_seen
+                    DETACH DELETE g
+                """, ip=data["ip"], chassis=data["lldp_chassis_id"])
 
             for iface in data.get("interfaces", []):
                 await session.run("""
@@ -440,14 +473,30 @@ class DiscoveryEngine:
                                   out_discards=iface.get("out_discards", 0))
 
             for neighbor in data.get("neighbors", []):
+                target_ip = await self._resolve_neighbor_ip(session, neighbor, data["ip"])
+                if target_ip is None:
+                    # Неизвестный сосед — ghost-узел, схлопнется при сборе этого устройства
+                    chassis = neighbor.get("neighbor_chassis") or neighbor.get("neighbor_id") or "unknown"
+                    target_ip = f"lldp:{chassis}"
+                    await session.run("""
+                        MERGE (n:Device {ip: $ip})
+                        SET n.unresolved = true,
+                            n.sysname = $sysname,
+                            n.lldp_chassis_id = $chassis
+                    """, ip=target_ip,
+                         sysname=neighbor.get("neighbor_id") or "",
+                         chassis=neighbor.get("neighbor_chassis") or "")
                 await session.run("""
                     MATCH (d:Device {ip: $ip})
-                    MERGE (n:Device {ip: $neighbor_id})
+                    MATCH (n:Device {ip: $target_ip})
                     MERGE (d)-[r:CONNECTS_TO {local_port: $local_port}]->(n)
                     SET r.protocol = $protocol,
                         r.remote_port = $remote_port,
                         r.last_seen = datetime()
-                """, ip=data["ip"], **neighbor)
+                """, ip=data["ip"], target_ip=target_ip,
+                     local_port=neighbor.get("local_port"),
+                     protocol=neighbor.get("protocol"),
+                     remote_port=neighbor.get("remote_port"))
 
     async def _save_to_clickhouse(self, data: dict):
         client = get_clickhouse_client()
