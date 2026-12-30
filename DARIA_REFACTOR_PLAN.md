@@ -90,17 +90,20 @@ Zabbix — LLD и per-device credentials.
 **Проверка:** дампы лежат (готово), `pytest` запускается (пустой набор — ок).
 
 ### Фаза 1 — транспорт SNMP
-- [ ] `transport/base.py`: протокол `get(oid) -> value`, `walk(base_oid) -> {index_suffix: value}`,
-      credentials как параметр (не env внутри транспорта).
-- [ ] `transport/snmp_cli.py`: `snmpbulkwalk -On -t 1 -r 1` (v2c/v3), `snmpwalk` для v1,
-      честный `-v1`, парсинг числовых OID, суффикс после base = индекс (строкой, поддерживает
-      многочастные индексы). Таймаут процесса = бюджет, kill при зависании.
-- [ ] Per-device credentials: колонки `snmp_community`, `snmp_v3_*` в модели `devices`
-      (database.py) + миграция; fallback на env для обратной совместимости.
-- [ ] Юнит-тесты парсера на фикстурах: индексы, кавычки, Hex-STRING, многострочные значения.
+- [x] `transport/base.py`: протокол `get(oid) -> value`, `walk(base_oid) -> {index_suffix: value}`,
+      `SnmpCredentials` (from_env / from_device: per-device значения, NULL → env).
+- [x] `transport/snmp_cli.py`: `snmpbulkwalk -On -t 1 -r 1` (v2c/v3), `snmpwalk` для v1,
+      честный `-v1`, парсинг числовых OID (STRING/Hex-STRING/INTEGER/OID/Timeticks/многострочные),
+      суффикс после base = индекс (строкой, многочастные индексы). Таймаут процесса, kill при зависании.
+- [x] Per-device credentials: колонки `snmp_community`, `snmp_v3_*` в модели `devices`
+      (database.py) + авто-миграция `_migrate_schema()` в init_db (create_all не добавляет колонки);
+      fallback на env. Smoke-тест на старой схеме SQLite — OK.
+- [x] Юнит-тесты: 16 passed (парсер CLI-вывода, команды v1/v2c/v3, credentials,
+      FixtureSnmpTransport на дампах vrp_5720/ios_6500).
+- [ ] Ручной прогон против живой железки (когда будет доступ): недоступный IP ~2 с.
+      Подключение discovery к новому транспорту — фаза 2.
 
-**Проверка:** `pytest daria/tests` — парсер отдаёт `{index: value}` по дампам всех вендоров;
-ручной прогон против живой железки: недоступный IP отваливается за ~2 с, не за 6×N.
+**Проверка:** `pytest` — 16 passed.
 
 ### Фаза 2 — коллекторы поверх транспорта
 - [ ] `collectors/interfaces.py`: walk ifName/ifType/ifSpeed/ifAdminStatus/ifOperStatus +

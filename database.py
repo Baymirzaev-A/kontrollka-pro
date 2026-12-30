@@ -30,6 +30,13 @@ class Device(Base):
     description = Column(String, default='')
     purpose = Column(String, default='router')
     snmp_version = Column(String, default='v2c')
+    # Per-device SNMP credentials; NULL = fallback на env (DARIA)
+    snmp_community = Column(String, nullable=True)
+    snmp_v3_user = Column(String, nullable=True)
+    snmp_v3_auth_protocol = Column(String, nullable=True)
+    snmp_v3_auth_password = Column(String, nullable=True)
+    snmp_v3_priv_protocol = Column(String, nullable=True)
+    snmp_v3_priv_password = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.now)
 
     configs = relationship('Config', back_populates='device', cascade='all, delete-orphan')
@@ -120,6 +127,7 @@ class DeviceDB:
     def init_db(self):
         """Создает таблицы если их нет"""
         Base.metadata.create_all(engine)
+        self._migrate_schema()
         # Добавляем тестовые устройства если таблица пуста
         session = SessionLocal()
         try:
@@ -128,6 +136,22 @@ class DeviceDB:
                 session.commit()
         finally:
             session.close()
+
+    def _migrate_schema(self):
+        """create_all не добавляет колонки в существующие таблицы — добираем сами"""
+        from sqlalchemy import inspect, text
+        inspector = inspect(engine)
+        if 'devices' not in inspector.get_table_names():
+            return
+        existing = {c['name'] for c in inspector.get_columns('devices')}
+        new_columns = [
+            'snmp_community', 'snmp_v3_user', 'snmp_v3_auth_protocol',
+            'snmp_v3_auth_password', 'snmp_v3_priv_protocol', 'snmp_v3_priv_password',
+        ]
+        with engine.begin() as conn:
+            for name in new_columns:
+                if name not in existing:
+                    conn.execute(text(f'ALTER TABLE devices ADD COLUMN {name} VARCHAR'))
 
     def _add_test_devices(self, session):
         """Добавляет тестовые устройства"""
