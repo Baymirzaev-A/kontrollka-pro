@@ -77,10 +77,13 @@ Zabbix — LLD и per-device credentials.
       Покрытие: Huawei S5720 + шасси CE12804, Cisco 2960x (CDP) + шасси 6500 + C9300,
       Eltex MES2324P (LLDP), Juniper EX4200 VC, MikroTik CRS317 (LLDP), Arista 7010TX, Nexus 93180YC.
       Описание и пробелы — в `fixtures/librenms/README.md` (лицензия источника GPL-3.0, сохранять атрибуцию).
-- [ ] Парсер фикстур `.snmprec` → `{oid: (type, value)}` для тестов транспорта/коллекторов.
-- [ ] Убрать `netmikro` из обоих requirements (не используется).
-- [ ] Убрать `'linux': 'cat /etc/passwd'` из словаря команд.
-- [ ] Каркас `daria/tests/` + pytest в dev-зависимости.
+- [x] Парсер фикстур `.snmprec` → `{oid: (tag, value)}`: `daria/tests/snmprec.py`
+      (`load_fixture`, `decode_value`, `walk` по суффиксу).
+- [x] Убрать `netmikro` из обоих requirements (не используется).
+- [x] Убрать `'linux': 'cat /etc/passwd'` из словаря команд.
+- [x] Каркас `daria/tests/` + pytest: `requirements-dev.txt`, `pytest.ini`,
+      6 тестов парсера на фикстурах — зелёные (разреженные ifIndex 6500,
+      3-частный LLDP, 2-частный CDP, chassis-класс подтверждены данными).
 - [ ] (Желательно, не блокер) Свои дампы с живых S5731/Eltex нашей прошивки в
       `fixtures/live/` — финальная верификация в конце фаз 2–3. ZTE — только живой дамп.
 

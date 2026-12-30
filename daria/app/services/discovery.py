@@ -636,8 +636,6 @@ class DiscoveryEngine:
                 'eltex_esr': 'show running-config',
                 # ZTE
                 'zte': 'show running-config',
-                # Linux
-                'linux': 'cat /etc/passwd',  # не храним конфиги серверов
             }
 
             cmd = commands.get(device_type.split('_')[0], 'show running-config')
