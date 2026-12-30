@@ -1895,25 +1895,6 @@ def api_rediscover_device(device_id):
         return jsonify({'success': False, 'error': 'DARIA service unavailable'}), 503
 
 
-@app.route('/api/daria/collect-all', methods=['POST'])
-@login_required
-@role_required(['admin', 'operator'])
-def api_daria_collect_all():
-    """Запуск глобального опроса с Dashboard"""
-    import requests
-
-    try:
-        response = requests.post(
-            'https://daria-api:8000/api/discovery/collect-all',
-            timeout=5,
-            verify=False
-        )
-        return jsonify(response.json()), response.status_code
-    except requests.exceptions.RequestException as e:
-        logger.error(f"DARIA API error: {e}")
-        return jsonify({'error': 'DARIA service unavailable'}), 503
-
-
 @app.route('/api/daria/global-report', methods=['GET'])
 @login_required
 def api_daria_global_report():

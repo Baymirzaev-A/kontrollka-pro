@@ -74,7 +74,6 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <div id="reportChips" class="flex items-center gap-2 text-xs mr-2"></div>
-                        <button onclick="startGlobalPoll()" id="reportRunBtn" class="px-3 py-1.5 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-medium">Запустить опрос</button>
                         <button onclick="loadGlobalReport()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border" title="Перечитать последний отчёт (опрос не запускает)">Обновить</button>
                         <button onclick="downloadReportCsv()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Скачать CSV</button>
                         <button onclick="toggleReportBody()" id="reportToggle" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Развернуть</button>
@@ -123,18 +122,6 @@ async function loadGlobalReport(){
   if(reportData&&(reportData.status==='queued'||reportData.status==='running')){
     setTimeout(loadGlobalReport,3000);
   }
-}
-async function startGlobalPoll(){
-  const btn=document.getElementById('reportRunBtn'); btn.disabled=true;
-  try{
-    const r=await fetch('/api/daria/collect-all',{method:'POST'});
-    if(!r.ok) throw new Error('fail');
-    const body=document.getElementById('reportBody');
-    if(body.classList.contains('hidden')) toggleReportBody();
-    loadGlobalReport();
-  }catch(e){
-    document.getElementById('reportMeta').textContent='Не удалось запустить опрос';
-  }finally{ btn.disabled=false; }
 }
 function reportEntries(){
   const res=(reportData&&reportData.results)||{};
