@@ -126,14 +126,22 @@ CONFIG_MIBS = {
     },
 }
 
-from app.services.oid_resolver import OIDResolver
+from app.transport import CliSnmpTransport, SnmpCredentials
+from app.collectors import collect_interfaces, collect_neighbors, collect_serial, collect_firmware
+
+DEVICE_QUERY = (
+    'SELECT id, name, host, device_type, snmp_version, "group", '
+    'snmp_community, snmp_v3_user, snmp_v3_auth_protocol, snmp_v3_auth_password, '
+    'snmp_v3_priv_protocol, snmp_v3_priv_password FROM devices'
+)
+
 
 class DiscoveryEngine:
     def __init__(self):
         self.semaphore = asyncio.Semaphore(200)
         self.ssh_semaphore = asyncio.Semaphore(50)
+        self.device_semaphore = asyncio.Semaphore(20)
         self.tasks = {}
-        self.oid_resolver = OIDResolver()
 
     def clean_value(self, value):
         if not value:
@@ -146,66 +154,34 @@ class DiscoveryEngine:
         value = value.replace('\\"', '"')
         return value
 
-    async def _get_vendor(self, ip: str, snmp_version: str) -> str:
-        """Определяет вендора по sysObjectID"""
-        sys_object_id = await self._snmp_get(ip, snmp_version, "1.3.6.1.2.1.1.2.0")
+    async def _get_vendor(self, transport) -> str:
+        """Определяет вендора по sysObjectID (полный реестр вендоров — фаза 3)"""
+        sys_object_id = await transport.get("1.3.6.1.2.1.1.2.0")
         if not sys_object_id:
             return "Unknown"
 
-        sys_object_id = sys_object_id.replace("iso.", "")
-        logger.info(f"sysObjectID for {ip}: {sys_object_id}")
+        logger.info(f"sysObjectID: {sys_object_id}")
 
-        # Проверяем вхождение OID вендора
-        if "1.3.6.1.4.1.2011" in sys_object_id or "3.6.1.4.1.2011" in sys_object_id:
+        if sys_object_id.startswith("1.3.6.1.4.1.2011"):
             return "Huawei"
-        elif "1.3.6.1.4.1.9" in sys_object_id or "3.6.1.4.1.9" in sys_object_id:
+        elif sys_object_id.startswith("1.3.6.1.4.1.9."):
             return "Cisco"
-        elif "1.3.6.1.4.1.2636" in sys_object_id or "3.6.1.4.1.2636" in sys_object_id:
+        elif sys_object_id.startswith("1.3.6.1.4.1.2636"):
             return "Juniper"
-        elif "1.3.6.1.4.1.30065" in sys_object_id or "3.6.1.4.1.30065" in sys_object_id:
+        elif sys_object_id.startswith("1.3.6.1.4.1.30065"):
             return "Arista"
-        elif "1.3.6.1.4.1.6527" in sys_object_id or "3.6.1.4.1.6527" in sys_object_id:
+        elif sys_object_id.startswith("1.3.6.1.4.1.6527"):
             return "Nokia"
         return "Unknown"
 
-    async def _get_vendor_name(self, ip: str, snmp_version: str) -> str:
-        """Определяет вендора для OIDResolver (возвращает ключ для YAML)"""
-        vendor = await self._get_vendor(ip, snmp_version)
-        vendor_lower = vendor.lower()
-        if vendor_lower in ["huawei", "cisco", "juniper", "arista", "nokia"]:
-            return vendor_lower
-        return "default"
-
-    async def _get_full_firmware(self, ip: str, snmp_version: str) -> str:
-        result = await self._snmp_get(ip, snmp_version, "1.3.6.1.2.1.1.1.0")
-        if not result or "No Such" in result:
-            return "Unknown"
-        result = self.clean_value(result)
-
-        import re
-        # Порядок: сначала самые специфичные, потом общие
-        patterns = [
-            # Huawei VRP: "Version 5.170 (S5731 V200R022C10SPC500)"
-            (r'Version\s+(.+?)(?:["\r\n]|$)', re.IGNORECASE),
-            # Cisco IOS: "Version 15.2(4)M6, RELEASE SOFTWARE"
-            (r'Version\s+(\S+),?\s*\w*\s*\w*', re.IGNORECASE),
-            # Juniper: "Junos 21.4R3.15"
-            (r'[Jj]unos\s+(\S+)', 0),
-            # Arista: "EOS 4.28.3M"
-            (r'EOS\s+(\S+)', 0),
-            # Nokia: "TiMOS-B-20.5.R3"
-            (r'TiMOS[^\s]*\s+(\S+)', 0),
-            # Generic: любое "Version X.Y.Z" в конце строки
-            (r'Version\s+(\S+)', re.IGNORECASE),
-        ]
-
-        for pattern, flags in patterns:
-            match = re.search(pattern, result, flags)
-            if match:
-                return match.group(1).strip()
-
-        # Если ничего не подошло — первые 100 символов
-        return result.strip()[:100]
+    async def _collect_with_budget(self, device, budget: float = 180.0):
+        async with self.device_semaphore:
+            try:
+                await asyncio.wait_for(self._collect_device_data(device), timeout=budget)
+            except asyncio.TimeoutError:
+                logger.error(f"Collection budget {budget}s exceeded for {device['name']} ({device['host']})")
+            except Exception as e:
+                logger.error(f"Failed to collect {device['name']}: {e}")
 
     async def collect_all_devices(self):
         """Сбор данных по всем устройствам из PostgreSQL"""
@@ -216,16 +192,11 @@ class DiscoveryEngine:
             password=os.getenv("POSTGRES_PASSWORD", "")
         )
 
-        devices = await conn.fetch('SELECT id, name, host, device_type, snmp_version, "group" FROM devices')
+        devices = await conn.fetch(DEVICE_QUERY)
         await conn.close()
 
         logger.info(f"Starting collection for {len(devices)} devices")
-
-        for device in devices:
-            try:
-                await self._collect_device_data(device)
-            except Exception as e:
-                logger.error(f"Failed to collect {device['name']}: {e}")
+        await asyncio.gather(*(self._collect_with_budget(device) for device in devices))
 
     async def collect_single_device(self, device_id: str):
         """Сбор данных по одному устройству"""
@@ -236,69 +207,67 @@ class DiscoveryEngine:
             password=os.getenv("POSTGRES_PASSWORD", "")
         )
 
-        device = await conn.fetchrow(
-            'SELECT id, name, host, device_type, snmp_version, "group" FROM devices WHERE id = $1',
-            int(device_id)
-        )
+        device = await conn.fetchrow(DEVICE_QUERY + ' WHERE id = $1', int(device_id))
         await conn.close()
 
         if not device:
             logger.error(f"Device {device_id} not found")
             return
 
-        await self._collect_device_data(device, device.get("snmp_version", "v2c"))
+        await self._collect_device_data(device)
         logger.info(f"Collected data for {device['name']}")
 
-    async def _collect_device_data(self, device, snmp_version: str = "v2c"):
+    async def _collect_device_data(self, device):
         ip = device["host"]
         errors = {}
+        credentials = SnmpCredentials.from_device(device)
+        transport = CliSnmpTransport(ip, credentials)
 
-        # Получаем все данные через SNMP
         try:
-            firmware = await self._get_full_firmware(ip, snmp_version)
+            firmware = await collect_firmware(transport)
         except Exception as e:
             firmware = "Unknown"
             errors["firmware"] = str(e)
 
         try:
-            serial = await self._get_serial(ip, snmp_version)
+            serial = await collect_serial(transport)
         except Exception as e:
             serial = "Unknown"
             errors["serial"] = str(e)
 
         try:
-            vendor = await self._get_vendor(ip, snmp_version)
+            vendor = await self._get_vendor(transport)
         except Exception as e:
             vendor = "Unknown"
             errors["vendor"] = str(e)
 
         try:
-            location = await self._get_location(ip, snmp_version)
+            location = self.clean_value(await transport.get("1.3.6.1.2.1.1.6.0") or "")
         except Exception as e:
             location = ""
             errors["location"] = str(e)
 
         try:
-            contact = await self._get_contact(ip, snmp_version)
+            contact = self.clean_value(await transport.get("1.3.6.1.2.1.1.4.0") or "")
         except Exception as e:
             contact = ""
             errors["contact"] = str(e)
 
         try:
-            interfaces = await self._get_interfaces(ip, snmp_version)
+            interfaces = await collect_interfaces(transport)
         except Exception as e:
             interfaces = []
             errors["interfaces"] = str(e)
 
         try:
-            neighbors = await self._get_neighbors(ip, snmp_version)
+            neighbors = await collect_neighbors(transport)
         except Exception as e:
             neighbors = []
             errors["neighbors"] = str(e)
 
-        # Конфиг
+        # Конфиг (legacy-путь до фазы 3: SNMP-copy + netmiko SSH)
         try:
-            config = await self._get_config(ip, snmp_version, device.get("device_type", ""))
+            config = await self._get_config(ip, credentials.version, device.get("device_type", ""))
             if not config or len(config) < 100:
                 config = await self._get_config_ssh(ip, device.get("device_type", ""))
                 if config and len(config) >= 100:
@@ -312,7 +281,7 @@ class DiscoveryEngine:
             errors["config"] = str(e)
 
         current_time = datetime.now()
-        sysname = await self._get_sysname(ip, snmp_version)
+        sysname = self.clean_value(await transport.get("1.3.6.1.2.1.1.5.0") or "")
 
         data = {
             "ip": ip,
@@ -339,165 +308,6 @@ class DiscoveryEngine:
 
         if errors:
             logger.warning(f"Partial collection for {ip}: {errors}")
-
-    async def _get_serial(self, ip: str, snmp_version: str) -> str:
-        vendor = await self._get_vendor_name(ip, snmp_version)
-        oids = self.oid_resolver.get_oid_list(vendor, 'system', 'serial')
-        if not oids:
-            oids = [
-                "1.3.6.1.2.1.47.1.1.1.1.11.1",
-                "1.3.6.1.4.1.2011.6.2.1.1.1.5",
-            ]
-        for oid in oids:
-            results = await self._snmp_walk(ip, snmp_version, oid)
-            if results:
-                for val in results:
-                    val = val.strip().strip('"').strip("'")
-                    if val:
-                        logger.info(f"SERIAL {oid} for {ip}: {val}")
-                        return val
-
-        logger.warning(f"No serial found for {ip}, tried: {oids}")
-        return "Unknown"
-
-    async def _get_location(self, ip: str, snmp_version: str) -> str:
-        result = await self._snmp_get(ip, snmp_version, "1.3.6.1.2.1.1.6.0")
-        return self.clean_value(result) or ""
-
-    async def _get_contact(self, ip: str, snmp_version: str) -> str:
-        result = await self._snmp_get(ip, snmp_version, "1.3.6.1.2.1.1.4.0")
-        return self.clean_value(result) or ""
-
-    async def _get_sysname(self, ip: str, snmp_version: str) -> str:
-        result = await self._snmp_get(ip, snmp_version, "1.3.6.1.2.1.1.5.0")
-        return self.clean_value(result) or ""
-
-    async def _get_interfaces(self, ip: str, snmp_version: str) -> List[Dict]:
-        """Список интерфейсов с поддержкой разных вендоров"""
-        interfaces = []
-        vendor = await self._get_vendor_name(ip, snmp_version)
-
-        # Получаем все имена интерфейсов через snmpwalk
-        name_oids = await self._snmp_walk(ip, snmp_version, "1.3.6.1.2.1.2.2.1.2")
-        if not name_oids:
-            return interfaces
-
-        async def get_value(field: str, if_index: int, default=0) -> int:
-            oids = self.oid_resolver.get_oid_list(vendor, 'interfaces', field, if_index)
-            for oid in oids:
-                val = await self._snmp_get(ip, snmp_version, oid)
-                if val and 'No Such' not in val:
-                    try:
-                        return int(val)
-                    except (ValueError, TypeError):
-                        pass
-            return default
-
-        for i, name in enumerate(name_oids, start=1):
-            type_oid = self.oid_resolver.get_oid(vendor, 'interfaces', 'if_type', i)
-
-            iface = {
-                "index": i,
-                "name": self.clean_value(name) or f"interface_{i}",
-                "type": await self._snmp_get(ip, snmp_version, type_oid) or "unknown",
-                "speed": await get_value('if_speed', i),
-                "in_errors": await get_value('in_errors', i),
-                "out_errors": await get_value('out_errors', i),
-                "in_discards": await get_value('in_discards', i),
-                "out_discards": await get_value('out_discards', i),
-            }
-            interfaces.append(iface)
-
-        return interfaces
-
-    async def _get_neighbors(self, ip: str, snmp_version: str) -> List[Dict]:
-        """LLDP/CDP соседи"""
-        neighbors = []
-
-        # Пробуем LLDP первым (более универсальный)
-        try:
-            lldp = await self._get_lldp_neighbors(ip, snmp_version)
-            if lldp:
-                neighbors.extend(lldp)
-        except Exception as e:
-            logger.debug(f"LLDP failed for {ip}: {e}")
-
-        # Пробуем CDP
-        try:
-            cdp = await self._get_cdp_neighbors(ip, snmp_version)
-            if cdp:
-                neighbors.extend(cdp)
-        except Exception as e:
-            logger.debug(f"CDP failed for {ip}: {e}")
-
-        return neighbors
-
-    async def _get_cdp_neighbors(self, ip: str, snmp_version: str) -> List[Dict]:
-        neighbors = []
-        vendor = await self._get_vendor_name(ip, snmp_version)
-
-        base_oid = self.oid_resolver.get_cdp_oid(vendor, 'base_oid')
-        if not base_oid:
-            return neighbors
-
-        for index in range(1, 100):
-            device_id_oid = self.oid_resolver.get_cdp_oid(vendor, 'neighbor_device_id', index)
-            if not device_id_oid:
-                break
-
-            device_id = await self._snmp_get(ip, snmp_version, device_id_oid)
-            if not device_id:
-                break
-
-            local_port_oid = self.oid_resolver.get_cdp_oid(vendor, 'local_port', index)
-            platform_oid = self.oid_resolver.get_cdp_oid(vendor, 'platform', index)
-
-            local_port = await self._snmp_get(ip, snmp_version, local_port_oid) if local_port_oid else "unknown"
-            platform = await self._snmp_get(ip, snmp_version, platform_oid) if platform_oid else "unknown"
-
-            neighbors.append({
-                "protocol": "CDP",
-                "neighbor_id": device_id,
-                "local_port": local_port or "unknown",
-                "remote_port": "unknown",
-                "platform": platform or "unknown"
-            })
-        return neighbors
-
-    async def _get_lldp_neighbors(self, ip: str, snmp_version: str) -> List[Dict]:
-        neighbors = []
-        vendor = await self._get_vendor_name(ip, snmp_version)
-
-        base_oid = self.oid_resolver.get_lldp_oid(vendor, 'base_oid')
-        if not base_oid:
-            return neighbors
-
-        for index in range(1, 100):
-            chassis_oid = self.oid_resolver.get_lldp_oid(vendor, 'chassis_id', index)
-            if not chassis_oid:
-                break
-
-            chassis = await self._snmp_get(ip, snmp_version, chassis_oid)
-            if not chassis:
-                break
-
-            remote_port_oid = self.oid_resolver.get_lldp_oid(vendor, 'remote_port', index)
-            local_port_oid = self.oid_resolver.get_lldp_oid(vendor, 'local_port', index)
-            sys_name_oid = self.oid_resolver.get_lldp_oid(vendor, 'sys_name', index)
-
-            remote_port = await self._snmp_get(ip, snmp_version, remote_port_oid) if remote_port_oid else "unknown"
-            local_port = await self._snmp_get(ip, snmp_version, local_port_oid) if local_port_oid else "unknown"
-            sys_name = await self._snmp_get(ip, snmp_version, sys_name_oid) if sys_name_oid else None
-
-            neighbors.append({
-                "protocol": "LLDP",
-                "neighbor_id": sys_name or chassis,
-                "neighbor_chassis": chassis,
-                "local_port": local_port or "unknown",
-                "remote_port": remote_port or "unknown",
-                "platform": "unknown"
-            })
-        return neighbors
 
     async def _get_config(self, ip: str, snmp_version: str, device_type: str) -> str:
         """Универсальный сбор конфигурации через SNMP или SSH"""
@@ -701,46 +511,6 @@ class DiscoveryEngine:
             except Exception as e:
                 logger.error(f"SNMP SET exception: {e}")
                 return False
-
-    async def _snmp_walk(self, ip: str, snmp_version: str, base_oid: str) -> Optional[List[str]]:
-        async with self.semaphore:
-            try:
-                if snmp_version == "v3":
-                    cmd = [
-                        'snmpwalk', '-v3', '-Oqv',
-                        '-u', os.getenv("SNMP_V3_USER", "daria"),
-                        '-l', 'authPriv',
-                        '-a', os.getenv("SNMP_V3_AUTH_PROTOCOL", "SHA"),
-                        '-A', os.getenv("SNMP_V3_AUTH_PASSWORD", ""),
-                        '-x', os.getenv("SNMP_V3_PRIV_PROTOCOL", "AES"),
-                        '-X', os.getenv("SNMP_V3_PRIV_PASSWORD", ""),
-                        ip, base_oid
-                    ]
-                else:
-                    cmd = [
-                        'snmpwalk', '-v2c', '-Oqv',
-                        '-c', os.getenv("SNMP_COMMUNITY", "public"),
-                        ip, base_oid
-                    ]
-
-                process = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE
-                )
-                stdout, stderr = await process.communicate()
-
-                if process.returncode == 0 and stdout:
-                    lines = stdout.decode().strip().split('\n')
-                    # Фильтруем ошибки SNMP и пустые строки
-                    return [line.strip() for line in lines
-                            if line.strip()
-                            and 'No Such' not in line
-                            and 'Error' not in line]
-                return None
-            except Exception as e:
-                logger.debug(f"SNMP walk failed for {ip} {base_oid}: {e}")
-                return None
 
     async def _snmp_get(self, ip: str, snmp_version: str, oid: str) -> Optional[str]:
         async with self.semaphore:

@@ -106,18 +106,22 @@ Zabbix — LLD и per-device credentials.
 **Проверка:** `pytest` — 16 passed.
 
 ### Фаза 2 — коллекторы поверх транспорта
-- [ ] `collectors/interfaces.py`: walk ifName/ifType/ifSpeed/ifAdminStatus/ifOperStatus +
+- [x] `collectors/interfaces.py`: walk ifName/ifDescr/ifType/ifSpeed/ifAdminStatus/ifOperStatus +
       ifXTable (ifHighSpeed, ifAlias); join по реальному ifIndex; enum-маппинг
-      (ifType → строка, admin/oper → up/down/testing); скорости >4G из ifHighSpeed.
-- [ ] `collectors/neighbors.py`: LLDP — обход remTable по реальному 3-частному индексу,
-      local port name из lldpLocPortTable; CDP — 2-частный индекс.
-- [ ] `collectors/entity.py`: serial — entPhysicalClass=chassis(3) → entPhysicalSerialNum;
-      firmware — entSoftwareRev + regex из профиля (существующие паттерны перенести).
-- [ ] Оркестратор: `asyncio.gather` по устройствам с семафором + per-device бюджет времени.
-- [ ] Golden-тесты: дамп фикстуры → ожидаемые interfaces/neighbors/serial (JSON-эталоны).
+      (ifType → строка, admin/oper → up/down/testing); скорости >4G из ifHighSpeed (Мбит/с → бит/с).
+- [x] `collectors/neighbors.py`: LLDP — 3-частный индекс + lldpLocPortTable для имени локального порта;
+      CDP — 2-частный индекс + ifName/ifDescr по ifIndex.
+- [x] `collectors/entity.py`: serial — entPhysicalClass=chassis(3) → entPhysicalSerialNum
+      (fallback: первый непустой); firmware — regex по sysDescr (паттерны перенесены).
+- [x] Оркестратор: `asyncio.gather` по устройствам, device-семафор 20, per-device бюджет 180 с
+      (`_collect_with_budget`); discovery подключён к CliSnmpTransport + SnmpCredentials.from_device;
+      мёртвые методы старых коллекторов и `_snmp_walk` удалены. Конфиг — пока legacy-путь (фаза 3).
+- [x] Golden-тесты на фикстурах: индексы vrp/ios6500, up/up, 10G, LLDP vrp/eltex,
+      CDP 2960x (точный join ifIndex→ifName), serial шасси vrp/ce12804, firmware.
+      Тест kill зависшего процесса по таймауту.
 
-**Проверка:** на фикстурах — корректные индексы, up/up, 10G-скорости, непустые соседи,
-serial = шасси. На живой сети: параллельный сбор, одно «мёртвое» устройство не тормозит остальные.
+**Проверка:** `pytest` — 27 passed. На живой сети (когда будет доступ): параллельный сбор,
+одно «мёртвое» устройство не тормозит остальные; конфиг пока собирается старым путём.
 
 ### Фаза 3 — вендоры и конфиги (SSH без netmiko)
 - [ ] `vendors/registry.yaml`: префиксы sysObjectID → вендор (40+, оживить мёртвую карту

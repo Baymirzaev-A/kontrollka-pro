@@ -96,6 +96,18 @@ def test_credentials_from_device(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_run_timeout_kills_process():
+    import sys
+    import time
+    t = CliSnmpTransport("10.255.255.1", SnmpCredentials())
+    cmd = [sys.executable, "-c", "import time; time.sleep(30)"]
+    start = time.monotonic()
+    out = await t._run(cmd, timeout=0.5)
+    assert out is None
+    assert time.monotonic() - start < 5, "зависший процесс должен убиваться по таймауту"
+
+
+@pytest.mark.asyncio
 async def test_fixture_transport_vrp():
     t = FixtureSnmpTransport("vrp_5720")
     assert (await t.get("1.3.6.1.2.1.1.2.0")).startswith("1.3.6.1.4.1.2011")
