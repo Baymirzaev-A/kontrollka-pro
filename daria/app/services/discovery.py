@@ -58,13 +58,13 @@ class DiscoveryEngine:
         async with self.device_semaphore:
             try:
                 errors = await asyncio.wait_for(self._collect_device_data(device), timeout=budget)
-                return device["name"], errors or {}
+                return device["name"], device["host"], errors or {}
             except asyncio.TimeoutError:
                 logger.error(f"Collection budget {budget}s exceeded for {device['name']} ({device['host']})")
-                return device["name"], {"collection": f"превышен бюджет сбора {budget} с"}
+                return device["name"], device["host"], {"collection": f"превышен бюджет сбора {budget} с"}
             except Exception as e:
                 logger.error(f"Failed to collect {device['name']}: {e}")
-                return device["name"], {"collection": str(e)}
+                return device["name"], device["host"], {"collection": str(e)}
 
     async def collect_all_devices(self):
         """Сбор данных по всем устройствам из PostgreSQL"""
@@ -80,7 +80,7 @@ class DiscoveryEngine:
 
         logger.info(f"Starting collection for {len(devices)} devices")
         results = await asyncio.gather(*(self._collect_with_budget(device) for device in devices))
-        return {name: errors for name, errors in results}
+        return {name: {"ip": ip, "errors": errors} for name, ip, errors in results}
 
     async def collect_single_device(self, device_id: str):
         """Сбор данных по одному устройству"""

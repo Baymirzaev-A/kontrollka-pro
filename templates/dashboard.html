@@ -74,14 +74,15 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <div id="reportChips" class="flex items-center gap-2 text-xs mr-2"></div>
-                        <button onclick="loadGlobalReport()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Обновить</button>
+                        <button onclick="startGlobalPoll()" id="reportRunBtn" class="px-3 py-1.5 rounded-lg bg-primary hover:bg-blue-600 text-white text-sm font-medium">Запустить опрос</button>
+                        <button onclick="loadGlobalReport()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border" title="Перечитать последний отчёт (опрос не запускает)">Обновить</button>
                         <button onclick="downloadReportCsv()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Скачать CSV</button>
-                        <button onclick="toggleReportBody()" id="reportToggle" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Свернуть</button>
+                        <button onclick="toggleReportBody()" id="reportToggle" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Развернуть</button>
                     </div>
                 </div>
-                <div id="reportBody">
+                <div id="reportBody" class="hidden">
                     <div class="flex flex-wrap gap-3 p-4 border-b border-dark-border">
-                        <input id="reportSearch" oninput="renderReportRows()" placeholder="Поиск по имени устройства…"
+                        <input id="reportSearch" oninput="renderReportRows()" placeholder="Поиск по IP…"
                                class="bg-dark-bg border border-dark-border rounded-lg px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-primary">
                         <select id="reportFilter" onchange="renderReportRows()"
                                 class="bg-dark-bg border border-dark-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-primary">
@@ -97,6 +98,7 @@
                                 <tr class="text-left text-dark-muted text-xs border-b border-dark-border">
                                     <th class="px-5 py-2 w-8"></th>
                                     <th class="px-2 py-2">Устройство</th>
+                                    <th class="px-2 py-2">IP</th>
                                     <th class="px-2 py-2">Статус</th>
                                     <th class="px-2 py-2">Ошибки (кратко)</th>
                                 </tr>
@@ -118,11 +120,31 @@ async function loadGlobalReport(){
     reportData=await r.json();
   }catch(e){ reportData=null; }
   renderReportMeta(); renderReportRows();
+  if(reportData&&(reportData.status==='queued'||reportData.status==='running')){
+    setTimeout(loadGlobalReport,3000);
+  }
+}
+async function startGlobalPoll(){
+  const btn=document.getElementById('reportRunBtn'); btn.disabled=true;
+  try{
+    const r=await fetch('/api/daria/collect-all',{method:'POST'});
+    if(!r.ok) throw new Error('fail');
+    const body=document.getElementById('reportBody');
+    if(body.classList.contains('hidden')) toggleReportBody();
+    loadGlobalReport();
+  }catch(e){
+    document.getElementById('reportMeta').textContent='Не удалось запустить опрос';
+  }finally{ btn.disabled=false; }
 }
 function reportEntries(){
   const res=(reportData&&reportData.results)||{};
   return Object.entries(res)
-    .map(([name,errors])=>({name, errors:errors||{}, ok:Object.keys(errors||{}).length===0}))
+    .map(([name,v])=>{
+      const isNew=(v&&typeof v==='object'&&'errors' in v);
+      const errors=isNew?(v.errors||{}):(v||{});
+      const ip=isNew?(v.ip||''):'';
+      return {name, ip, errors, ok:Object.keys(errors).length===0};
+    })
     .sort((a,b)=>a.name.localeCompare(b.name));
 }
 function renderReportMeta(){
@@ -142,12 +164,12 @@ function renderReportRows(){
   const q=(document.getElementById('reportSearch').value||'').toLowerCase();
   const f=document.getElementById('reportFilter').value;
   const all=reportEntries();
-  let entries=all.filter(e=>e.name.toLowerCase().includes(q));
+  let entries=all.filter(e=>e.ip.toLowerCase().includes(q));
   if(f==='errors') entries=entries.filter(e=>!e.ok);
   if(f==='ok') entries=entries.filter(e=>e.ok);
   document.getElementById('reportCount').textContent='Показано '+entries.length+' из '+all.length;
   const rows=document.getElementById('reportRows');
-  if(!entries.length){ rows.innerHTML='<tr><td colspan="4" class="px-5 py-4 text-dark-muted">Ничего не найдено</td></tr>'; return; }
+  if(!entries.length){ rows.innerHTML='<tr><td colspan="5" class="px-5 py-4 text-dark-muted">Ничего не найдено</td></tr>'; return; }
   rows.innerHTML=entries.map((e,i)=>{
     const errs=Object.entries(e.errors);
     const brief=errs.length?errs.map(([k])=>k).join(', '):'—';
@@ -157,9 +179,10 @@ function renderReportRows(){
     return '<tr class="border-b border-dark-border/50 hover:bg-dark-bg/50 cursor-pointer" onclick="toggleReportDetail('+i+')" title="Нажмите, чтобы раскрыть подробности">'
       +'<td class="px-5 py-2 '+(e.ok?'text-green-400':'text-yellow-400')+'">'+(e.ok?'✓':'⚠')+'</td>'
       +'<td class="px-2 py-2 font-medium">'+esc(e.name)+'</td>'
+      +'<td class="px-2 py-2 text-dark-muted">'+esc(e.ip||'—')+'</td>'
       +'<td class="px-2 py-2 '+(e.ok?'text-green-400':'text-yellow-400')+'">'+(e.ok?'Без ошибок':'Ошибки: '+errs.length)+'</td>'
       +'<td class="px-2 py-2 text-dark-muted text-xs">'+esc(brief)+'</td></tr>'
-      +'<tr id="rdetail_'+i+'" class="hidden"><td colspan="4" class="px-5 py-2 bg-dark-bg text-xs text-red-300">'+detail+'</td></tr>';
+      +'<tr id="rdetail_'+i+'" class="hidden"><td colspan="5" class="px-5 py-2 bg-dark-bg text-xs text-red-300">'+detail+'</td></tr>';
   }).join('');
 }
 function toggleReportDetail(i){ const el=document.getElementById('rdetail_'+i); if(el) el.classList.toggle('hidden'); }
@@ -171,10 +194,10 @@ function toggleReportBody(){
 function csvCell(v){ v=String(v); return '"'+v.replace(/"/g,'""')+'"'; }
 function downloadReportCsv(){
   const entries=reportEntries();
-  const lines=['device;status;errors;finished_at'];
+  const lines=['device;ip;status;errors;finished_at'];
   entries.forEach(e=>{
     const errs=Object.entries(e.errors).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ');
-    lines.push([e.name, e.ok?'ok':'error', errs, (reportData&&reportData.finished_at)||''].map(csvCell).join(';'));
+    lines.push([e.name, e.ip, e.ok?'ok':'error', errs, (reportData&&reportData.finished_at)||''].map(csvCell).join(';'));
   });
   const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');

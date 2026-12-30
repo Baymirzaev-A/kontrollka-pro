@@ -657,9 +657,11 @@ function deviceGlobalStatus(g, name){
   if(!g) return null;
   if(g.status==='queued'||g.status==='running') return {status:g.status};
   if(g.status==='failed') return {status:'failed', error:g.error, finished_at:g.finished_at};
-  const results=g.results||g.errors||{};
+  const results=g.results||{};
   if(!(name in results)) return {status:'skipped', finished_at:g.finished_at};
-  return {status:'completed', finished_at:g.finished_at, errors:results[name]};
+  const entry=results[name];
+  const errors=(entry && typeof entry==='object' && 'errors' in entry) ? entry.errors : entry;
+  return {status:'completed', finished_at:g.finished_at, errors:errors||{}};
 }
 function renderCollectRow(title, s, kind){
   let state='ещё не запускался', cls='text-dark-muted', detail='';
