@@ -314,32 +314,35 @@ class DiscoveryEngine:
                     DETACH DELETE g
                 """, ip=data["ip"], chassis=data["lldp_chassis_id"])
 
-            for iface in data.get("interfaces", []):
+            ifaces = data.get("interfaces", [])
+            if ifaces:
                 await session.run("""
                     MATCH (d:Device {ip: $ip})
-                    MERGE (i:Interface {device_ip: $ip, name: $name})
-                    SET i.index = $index,
-                        i.type = $type,
-                        i.speed = $speed,
-                        i.admin_status = $admin_status,
-                        i.oper_status = $oper_status,
-                        i.in_errors = $in_errors,
-                        i.out_errors = $out_errors,
-                        i.in_discards = $in_discards,
-                        i.out_discards = $out_discards
-                """,
-                                  ip=data["ip"],
-                                  name=iface.get("name"),
-                                  index=iface.get("index"),
-                                  type=iface.get("type"),
-                                  speed=iface.get("speed"),
-                                  admin_status=iface.get("admin_status", "unknown"),
-                                  oper_status=iface.get("oper_status", "unknown"),
-                                  in_errors=iface.get("in_errors", 0),
-                                  out_errors=iface.get("out_errors", 0),
-                                  in_discards=iface.get("in_discards", 0),
-                                  out_discards=iface.get("out_discards", 0))
+                    UNWIND $ifaces AS iface
+                    MERGE (i:Interface {device_ip: $ip, name: iface.name})
+                    SET i.index = iface.index,
+                        i.type = iface.type,
+                        i.speed = iface.speed,
+                        i.admin_status = iface.admin_status,
+                        i.oper_status = iface.oper_status,
+                        i.in_errors = iface.in_errors,
+                        i.out_errors = iface.out_errors,
+                        i.in_discards = iface.in_discards,
+                        i.out_discards = iface.out_discards
+                """, ip=data["ip"], ifaces=[{
+                    "name": f.get("name"),
+                    "index": f.get("index"),
+                    "type": f.get("type"),
+                    "speed": f.get("speed"),
+                    "admin_status": f.get("admin_status", "unknown"),
+                    "oper_status": f.get("oper_status", "unknown"),
+                    "in_errors": f.get("in_errors", 0),
+                    "out_errors": f.get("out_errors", 0),
+                    "in_discards": f.get("in_discards", 0),
+                    "out_discards": f.get("out_discards", 0),
+                } for f in ifaces])
 
+            edges = []
             for neighbor in data.get("neighbors", []):
                 target_ip = await self._resolve_neighbor_ip(session, neighbor, data["ip"])
                 if target_ip is None:
@@ -354,24 +357,29 @@ class DiscoveryEngine:
                     """, ip=target_ip,
                          sysname=neighbor.get("neighbor_id") or "",
                          chassis=neighbor.get("neighbor_chassis") or "")
+                edges.append({
+                    "target_ip": target_ip,
+                    "local_port": neighbor.get("local_port"),
+                    "protocol": neighbor.get("protocol"),
+                    "remote_port": neighbor.get("remote_port"),
+                })
+            if edges:
                 await session.run("""
                     MATCH (d:Device {ip: $ip})
-                    MATCH (n:Device {ip: $target_ip})
-                    MERGE (d)-[r:CONNECTS_TO {local_port: $local_port}]->(n)
-                    SET r.protocol = $protocol,
-                        r.remote_port = $remote_port,
+                    UNWIND $edges AS e
+                    MATCH (n:Device {ip: e.target_ip})
+                    MERGE (d)-[r:CONNECTS_TO {local_port: e.local_port}]->(n)
+                    SET r.protocol = e.protocol,
+                        r.remote_port = e.remote_port,
                         r.last_seen = datetime()
-                """, ip=data["ip"], target_ip=target_ip,
-                     local_port=neighbor.get("local_port"),
-                     protocol=neighbor.get("protocol"),
-                     remote_port=neighbor.get("remote_port"))
+                """, ip=data["ip"], edges=edges)
 
     async def _save_to_clickhouse(self, data: dict):
         client = get_clickhouse_client()
         logger.info(f"DEBUG sysname: {data.get('sysname', 'NOT FOUND')}")
 
-        # 1. Вставляем снапшот устройства
-        client.execute("""
+        # 1. Вставляем снапшот устройства (синхронный клиент — в поток, чтобы не блокировать loop)
+        await asyncio.to_thread(client.execute, """
             INSERT INTO device_snapshots (
                 ip, name, device_type, vendor, firmware, serial,
                 location, contact, sysname, config, interfaces_count, last_collected
@@ -394,7 +402,7 @@ class DiscoveryEngine:
         logger.info(f"DEBUG sysname inserted for {data['ip']}")
 
         # 2. Удаляем старые данные интерфейсов для этого IP
-        client.execute("""
+        await asyncio.to_thread(client.execute, """
             ALTER TABLE interface_history DELETE WHERE device_ip = %(ip)s
         """, {"ip": data["ip"]})
 
@@ -420,7 +428,7 @@ class DiscoveryEngine:
                 })
 
                 if len(interfaces_batch) >= batch_size:
-                    client.execute("""
+                    await asyncio.to_thread(client.execute, """
                         INSERT INTO interface_history (
                             device_ip, interface_name, interface_index,
                             interface_type, speed, admin_status, oper_status,
@@ -431,7 +439,7 @@ class DiscoveryEngine:
 
             # Оставшиеся интерфейсы
             if interfaces_batch:
-                client.execute("""
+                await asyncio.to_thread(client.execute, """
                     INSERT INTO interface_history (
                         device_ip, interface_name, interface_index,
                         interface_type, speed, admin_status, oper_status,

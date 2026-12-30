@@ -2,12 +2,13 @@ version: '3.8'
 
 services:
   neo4j:
-    image: neo4j:5-enterprise
+    # Community — свободная (GPLv3); enterprise-функции (multi-db, RBAC) не используются.
+    # При переходе с enterprise том может не открыться — данные топологии пересобираются сбором.
+    image: neo4j:5-community
     container_name: kontrollka_neo4j
     restart: always
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-changeme}
-      NEO4J_ACCEPT_LICENSE_AGREEMENT: "yes"
     volumes:
       - neo4j_data:/data
     ports:

@@ -745,7 +745,11 @@ async function loadNeighbors(){
       <div class="overflow-x-auto"><table class="info-table"><thead><tr>
         <th>Локальный порт</th><th>Сосед</th><th>Порт соседа</th><th>Протокол</th>
       </tr></thead><tbody>${ns.map(n=>`<tr>
-        <td><code>${escapeHtml(n.local_port)}</code></td><td><strong>${escapeHtml(n.neighbor_id)}</strong></td>
+        <td><code>${escapeHtml(n.local_port)}</code></td>
+        <td>${n.device_id
+            ?`<a class="text-primary hover:underline" href="/device/${n.device_id}" title="Открыть страницу устройства"><strong>${escapeHtml(n.neighbor_name||n.neighbor_id)}</strong></a>`
+            :`<strong>${escapeHtml(n.neighbor_name||n.neighbor_id)}</strong>`}
+          <div class="text-xs text-dark-muted">${escapeHtml(n.neighbor_id)}</div></td>
         <td><code>${escapeHtml(n.remote_port)||'—'}</code></td><td>${escapeHtml(n.protocol)||'—'}</td></tr>`).join('')}
       </tbody></table></div></div>`;
   }catch(e){ c.innerHTML='<div class="loading">Нет данных от SNMP</div>'; }

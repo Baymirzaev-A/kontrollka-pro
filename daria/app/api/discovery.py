@@ -1,3 +1,4 @@
+import asyncio
 import os
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
@@ -39,7 +40,7 @@ async def get_device_configs(ip: str, per_page: int = 100):
     """Получить историю конфигов устройства из ClickHouse"""
     clickhouse = get_clickhouse_client()
 
-    result = clickhouse.execute("""
+    result = await asyncio.to_thread(clickhouse.execute, """
         SELECT config, last_collected
         FROM device_snapshots
         WHERE ip = %(ip)s

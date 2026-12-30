@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, HTTPException, Query
 from typing import List, Optional, Dict, Any
 from app.core.db import get_neo4j_driver, get_clickhouse_client
@@ -94,10 +96,10 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
 
     try:
         # Получаем все снапшоты по IP (без ограничения)
-        snapshot_result = clickhouse.execute("""
+        snapshot_result = await asyncio.to_thread(clickhouse.execute, """
             SELECT firmware, serial, config, last_collected, interfaces_count, sysname
-            FROM device_snapshots 
-            WHERE ip = %(ip)s 
+            FROM device_snapshots
+            WHERE ip = %(ip)s
             ORDER BY last_collected DESC
         """, {"ip": device_ip})
 
@@ -126,8 +128,8 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
             snmp_data["config_history"] = history
 
         # Получаем интерфейсы (старые уже удалены, берём все)
-        interfaces_result = clickhouse.execute("""
-            SELECT 
+        interfaces_result = await asyncio.to_thread(clickhouse.execute, """
+            SELECT
                 interface_name as name,
                 interface_index as index,
                 interface_type as type,
@@ -167,15 +169,40 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
         neighbors_result = await session.run("""
             MATCH (d:Device {ip: $ip})-[r:CONNECTS_TO]->(n:Device)
             RETURN CASE WHEN n.unresolved THEN coalesce(n.sysname, n.ip) ELSE n.ip END as neighbor_id,
+                   n.name as neighbor_name, n.sysname as neighbor_sysname,
                    r.local_port as local_port, r.remote_port as remote_port, r.protocol as protocol
         """, ip=device_ip)
         async for record in neighbors_result:
             neighbors.append({
                 "neighbor_id": record["neighbor_id"],
+                "neighbor_name": record["neighbor_name"] or record["neighbor_sysname"] or record["neighbor_id"],
                 "local_port": record["local_port"] or "unknown",
                 "remote_port": record["remote_port"] or "unknown",
                 "protocol": record["protocol"] or "unknown"
             })
+
+    # Сосед из базы устройств? добавляем id/имя для ссылки на страницу устройства
+    if neighbors:
+        import asyncpg
+        conn = await asyncpg.connect(
+            host=os.getenv("POSTGRES_HOST", "postgres"),
+            database=os.getenv("POSTGRES_DB", "kontrollka"),
+            user=os.getenv("POSTGRES_USER", "kontrollka"),
+            password=os.getenv("POSTGRES_PASSWORD", "")
+        )
+        try:
+            rows = await conn.fetch(
+                "SELECT id, name, host FROM devices WHERE host = ANY($1::text[])",
+                [n["neighbor_id"] for n in neighbors]
+            )
+        finally:
+            await conn.close()
+        by_ip = {r["host"]: r for r in rows}
+        for n in neighbors:
+            dev = by_ip.get(n["neighbor_id"])
+            n["device_id"] = dev["id"] if dev else None
+            if dev:
+                n["neighbor_name"] = dev["name"]
 
     # 4. Формируем полный ответ
     return {
@@ -223,8 +250,12 @@ async def delete_device(device_id: int):
     # Удаляем из ClickHouse
     clickhouse = get_clickhouse_client()
     try:
-        clickhouse.execute(f"ALTER TABLE kontrollka_metrics.device_snapshots DELETE WHERE ip = '{device_ip}'")
-        clickhouse.execute(f"ALTER TABLE kontrollka_metrics.interface_history DELETE WHERE device_ip = '{device_ip}'")
+        await asyncio.to_thread(clickhouse.execute,
+                                "ALTER TABLE kontrollka_metrics.device_snapshots DELETE WHERE ip = %(ip)s",
+                                {"ip": device_ip})
+        await asyncio.to_thread(clickhouse.execute,
+                                "ALTER TABLE kontrollka_metrics.interface_history DELETE WHERE device_ip = %(ip)s",
+                                {"ip": device_ip})
     except Exception as e:
         logger.error(f"ClickHouse delete error: {e}")
     
