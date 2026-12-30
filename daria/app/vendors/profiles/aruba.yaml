@@ -1,0 +1,4 @@
+ssh:
+  platform: aruba_aoscx
+  commands:
+    - "show running-config"

@@ -1,0 +1,17 @@
+ssh:
+  platform: cisco_iosxe
+  platform_by_device_type:
+    cisco_nxos: cisco_nxos
+    cisco_xr: cisco_iosxr
+    cisco_asa: cisco_asa
+  commands:
+    - "show running-config"
+normalize:
+  strip_patterns:
+    - "^Building configuration"
+    - "^Current configuration"
+    - "^!.*[Ll]ast (configuration|changed)"
+    - "^ntp clock-period"
+    - "^\\s*!Time:"
+# SNMP-copy через TFTP (CISCO-CONFIG-COPY-MIB), требует RW-community
+config_copy: cisco

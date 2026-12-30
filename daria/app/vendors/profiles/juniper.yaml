@@ -1,0 +1,4 @@
+ssh:
+  platform: juniper_junos
+  commands:
+    - "show configuration | display set"

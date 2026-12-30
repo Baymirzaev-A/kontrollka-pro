@@ -10,124 +10,24 @@ from app.core.db import get_neo4j_driver, get_clickhouse_client
 
 logger = logging.getLogger(__name__)
 
-CONFIG_MIBS = {
-    # Cisco
-    'cisco': {
-        'table': '1.3.6.1.4.1.9.9.96.1.1.1.1',
-        'type_oid': 2,    # ciscoCopyProtocol
-        'source_oid': 3,  # ciscoCopySourceFileType (1=running, 2=startup)
-        'dest_oid': 4,    # ciscoCopyDestFileType
-        'server_oid': 5,  # ciscoCopyServerAddress
-        'file_oid': 6,    # ciscoCopyFileName
-        'status_oid': 14, # ciscoCopyState
-        'source_value': 1,  # running
-        'protocol': 1,      # tftp
-    },
-    # Huawei
-    'huawei': {
-        'table': '1.3.6.1.4.1.2011.6.10.1.2.4.1',
-        'type_oid': 2,    # hwCfgOperateType (3=running2Net)
-        'protocol_oid': 3, # hwCfgOperateProtocol (2=tftp)
-        'file_oid': 4,    # hwCfgOperateFileName
-        'server_oid': 5,  # hwCfgOperateServerAddress
-        'status_oid': 10, # hwCfgOperateState (3=success)
-        'source_value': 3,
-        'protocol': 2,
-    },
-    # Juniper (SNMP выгрузка есть, но сложная)
-    'juniper': {
-        'method': 'ssh',  # через SNMP проблематично, лучше SSH
-    },
-    # Arista
-    'arista': {
-        'method': 'ssh',
-    },
-    # Nokia/Alcatel-Lucent
-    'nokia': {
-        'table': '1.3.6.1.4.1.6527.3.1.2.4.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 3,
-        'protocol': 1,
-    },
-    # H3C
-    'h3c': {
-        'table': '1.3.6.1.4.1.25506.2.1.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 3,
-        'protocol': 2,
-    },
-    # Dell/Force10
-    'dell': {
-        'table': '1.3.6.1.4.1.6027.3.10.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 2,
-        'protocol': 1,
-    },
-    # Extreme
-    'extreme': {
-        'table': '1.3.6.1.4.1.1916.1.2.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 2,
-        'protocol': 1,
-    },
-    # Brocade
-    'brocade': {
-        'table': '1.3.6.1.4.1.1588.2.1.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 2,
-        'protocol': 1,
-    },
-    # Fortinet
-    'fortinet': {
-        'method': 'ssh',  # FortiGate конфиги через SNMP не выгружаются
-    },
-    # MikroTik
-    'mikrotik': {
-        'method': 'ssh',  # RouterOS через SSH
-    },
-    # Eltex
-    'eltex': {
-        'table': '1.3.6.1.4.1.35265.1.1.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 3,
-        'protocol': 2,
-    },
-    # ZTE
-    'zte': {
-        'table': '1.3.6.1.4.1.3902.3.10.1.1',
-        'type_oid': 2,
-        'file_oid': 4,
-        'server_oid': 5,
-        'status_oid': 10,
-        'source_value': 3,
-        'protocol': 2,
-    },
-    # Linux/Generic
-    'linux': {
-        'method': 'none',  # конфиги не собираем
-    },
+# CISCO-CONFIG-COPY-MIB (ccCopyTable), колонки по MIB:
+# 1 ccCopyProtocol, 2 ccCopySourceFileType, 3 ccCopyDestFileType,
+# 4 ccCopyServerAddress, 5 ccCopyFileName, 9 ccCopyState, 14 ccCopyEntryRowStatus.
+CISCO_CONFIG_COPY = {
+    'table': '1.3.6.1.4.1.9.9.96.1.1.1.1',
+    'protocol_oid': 1,    # 1 = tftp
+    'source_oid': 2,      # 3 = runningConfig
+    'dest_oid': 3,        # 1 = networkFile
+    'server_oid': 4,
+    'file_oid': 5,
+    'state_oid': 9,       # 1 waiting, 2 running, 3 successful, 4 failed
+    'rowstatus_oid': 14,  # 4 createAndGo, 6 destroy
 }
 
 from app.transport import CliSnmpTransport, SnmpCredentials
 from app.collectors import collect_interfaces, collect_neighbors, collect_serial, collect_firmware
+from app.collectors.config import build_ssh_transport, collect_config
+from app.vendors import get_profile, resolve_vendor
 
 DEVICE_QUERY = (
     'SELECT id, name, host, device_type, snmp_version, "group", '
@@ -153,26 +53,6 @@ class DiscoveryEngine:
             value = value[1:-1]
         value = value.replace('\\"', '"')
         return value
-
-    async def _get_vendor(self, transport) -> str:
-        """Определяет вендора по sysObjectID (полный реестр вендоров — фаза 3)"""
-        sys_object_id = await transport.get("1.3.6.1.2.1.1.2.0")
-        if not sys_object_id:
-            return "Unknown"
-
-        logger.info(f"sysObjectID: {sys_object_id}")
-
-        if sys_object_id.startswith("1.3.6.1.4.1.2011"):
-            return "Huawei"
-        elif sys_object_id.startswith("1.3.6.1.4.1.9."):
-            return "Cisco"
-        elif sys_object_id.startswith("1.3.6.1.4.1.2636"):
-            return "Juniper"
-        elif sys_object_id.startswith("1.3.6.1.4.1.30065"):
-            return "Arista"
-        elif sys_object_id.startswith("1.3.6.1.4.1.6527"):
-            return "Nokia"
-        return "Unknown"
 
     async def _collect_with_budget(self, device, budget: float = 180.0):
         async with self.device_semaphore:
@@ -236,8 +116,11 @@ class DiscoveryEngine:
             errors["serial"] = str(e)
 
         try:
-            vendor = await self._get_vendor(transport)
+            sys_object_id = await transport.get("1.3.6.1.2.1.1.2.0")
+            vendor_key = resolve_vendor(sys_object_id)
+            vendor = vendor_key.capitalize() if vendor_key != "unknown" else "Unknown"
         except Exception as e:
+            vendor_key = "unknown"
             vendor = "Unknown"
             errors["vendor"] = str(e)
 
@@ -265,17 +148,12 @@ class DiscoveryEngine:
             neighbors = []
             errors["neighbors"] = str(e)
 
-        # Конфиг (legacy-путь до фазы 3: SNMP-copy + netmiko SSH)
+        # Конфиг: SSH-first по профилю вендора, SNMP-copy fallback только Cisco
         try:
-            config = await self._get_config(ip, credentials.version, device.get("device_type", ""))
-            if not config or len(config) < 100:
-                config = await self._get_config_ssh(ip, device.get("device_type", ""))
-                if config and len(config) >= 100:
-                    logger.info(f"SSH config collected for {ip}")
-                else:
-                    logger.warning(f"No config for {ip}")
-                    errors["config"] = "No config collected"
-                    config = ""
+            config = await self._get_config(ip, credentials.version, device.get("device_type", ""), vendor_key)
+            if not config:
+                logger.warning(f"No config for {ip}")
+                errors["config"] = "No config collected"
         except Exception as e:
             config = ""
             errors["config"] = str(e)
@@ -309,42 +187,29 @@ class DiscoveryEngine:
         if errors:
             logger.warning(f"Partial collection for {ip}: {errors}")
 
-    async def _get_config(self, ip: str, snmp_version: str, device_type: str) -> str:
-        """Универсальный сбор конфигурации через SNMP или SSH"""
+    async def _get_config(self, ip: str, snmp_version: str, device_type: str, vendor: str) -> str:
+        """SSH-first (scrapli/generic по профилю); SNMP-copy только Cisco"""
+        profile = get_profile(vendor)
+        async with self.ssh_semaphore:
+            try:
+                ssh_transport = build_ssh_transport(
+                    ip, profile, device_type,
+                    username=os.getenv("DEVICE_USERNAME", ""),
+                    password=os.getenv("DEVICE_PASSWORD", ""),
+                )
+                config = await asyncio.wait_for(collect_config(ssh_transport, profile), timeout=90)
+                if config and len(config) >= 100:
+                    logger.info(f"SSH config collected for {ip}: {len(config)} chars")
+                    return config
+            except Exception as e:
+                logger.warning(f"SSH config failed for {ip}: {e}")
 
-        # Определяем вендора по device_type
-        vendor = device_type.split('_')[0]
+        if vendor == "cisco":
+            return await self._get_config_snmp(ip, snmp_version) or ""
+        return ""
 
-        mib = CONFIG_MIBS.get(vendor)
-        if not mib:
-            # Пробуем по префиксам
-            for v, cfg in CONFIG_MIBS.items():
-                if device_type.startswith(v):
-                    mib = cfg
-                    vendor = v
-                    break
-
-        if not mib:
-            logger.warning(f"No config method for {device_type}")
-            return ""
-
-        # Проверяем метод сбора
-        method = mib.get('method', 'snmp')
-
-        if method == 'snmp':
-            config = await self._get_config_snmp(ip, snmp_version, mib)
-            if config:
-                return config
-            # Fallback на SSH
-            return await self._get_config_ssh(ip, device_type)
-        elif method == 'ssh':
-            return await self._get_config_ssh(ip, device_type)
-        else:
-            return ""
-
-    async def _get_config_snmp(self, ip: str, snmp_version: str, mib: dict) -> Optional[str]:
-        """Универсальная SNMP выгрузка конфига"""
-
+    async def _get_config_snmp(self, ip: str, snmp_version: str) -> Optional[str]:
+        """Выгрузка конфига Cisco через TFTP (CISCO-CONFIG-COPY-MIB, RW-community)"""
         tftp_server = os.getenv("TFTP_SERVER", "")
         if not tftp_server:
             logger.warning("TFTP_SERVER not set, skipping SNMP config")
@@ -354,119 +219,36 @@ class DiscoveryEngine:
         index = random.randint(1, 65535)
         filename = f"config_{ip.replace('.', '_')}_{int(time.time())}.cfg"
 
+        mib = CISCO_CONFIG_COPY
         base = mib['table']
+        rowstatus_oid = f"{base}.{mib['rowstatus_oid']}.{index}"
+        state_oid = f"{base}.{mib['state_oid']}.{index}"
 
         try:
-            # Тип операции (running config)
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['type_oid']}.{index}", mib['source_value'])
-
-            # Протокол (tftp)
-            if 'protocol_oid' in mib:
-                await self._snmp_set(ip, snmp_version, f"{base}.{mib['protocol_oid']}.{index}", mib['protocol'])
-
-            # Имя файла
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['file_oid']}.{index}", filename)
-
-            # TFTP сервер
+            await self._snmp_set(ip, snmp_version, f"{base}.{mib['protocol_oid']}.{index}", 1)  # tftp
+            await self._snmp_set(ip, snmp_version, f"{base}.{mib['source_oid']}.{index}", 3)    # runningConfig
+            await self._snmp_set(ip, snmp_version, f"{base}.{mib['dest_oid']}.{index}", 1)      # networkFile
             await self._snmp_set(ip, snmp_version, f"{base}.{mib['server_oid']}.{index}", tftp_server)
+            await self._snmp_set(ip, snmp_version, f"{base}.{mib['file_oid']}.{index}", filename)
+            await self._snmp_set(ip, snmp_version, rowstatus_oid, 4)  # createAndGo
 
-            # Запуск
-            status_oid = f"{base}.{mib['status_oid']}.{index}"
-            await self._snmp_set(ip, snmp_version, status_oid, 4)
-
-            # Ждём завершения
             for _ in range(30):
-                state = await self._snmp_get(ip, snmp_version, status_oid)  # ← auth заменили
-                if state == '3':
+                state = await self._snmp_get(ip, snmp_version, state_oid)
+                if state == '3':  # successful
                     break
-                elif state == '4':
-                    error_oid = f"{base}.13.{index}" if mib.get('error_oid') else None
-                    if error_oid:
-                        error = await self._snmp_get(ip, snmp_version, error_oid)  # ← auth заменили
-                        raise Exception(f"Config copy failed: {error}")
-                    raise Exception("Config copy failed")
+                if state == '4':  # failed
+                    raise Exception("Config copy failed (ccCopyState=4)")
                 await asyncio.sleep(1)
+            else:
+                raise Exception("Config copy timeout (ccCopyState)")
 
-            # Читаем файл
-            config = await self._read_tftp_file(filename)
-
-            # Очищаем
-            await self._snmp_set(ip, snmp_version, status_oid, 6)
-
-            return config
+            return await self._read_tftp_file(filename)
 
         except Exception as e:
             logger.error(f"SNMP config failed for {ip}: {e}")
             return None
-
-    async def _get_config_ssh(self, ip: str, device_type: str) -> str:
-        """SSH fallback"""
-        async with self.ssh_semaphore:
-            from netmiko import ConnectHandler
-
-            commands = {
-                # Cisco
-                'cisco': 'show running-config',
-                'cisco_ios': 'show running-config',
-                'cisco_nxos': 'show running-config',
-                'cisco_xr': 'show running-config',
-                'cisco_asa': 'show running-config',
-                # Huawei
-                'huawei': 'display current-configuration',
-                'huawei_vrpv8': 'display current-configuration',
-                'huawei_olt': 'display current-configuration',
-                # Juniper
-                'juniper': 'show configuration | display set',
-                # Arista
-                'arista': 'show running-config',
-                'arista_eos': 'show running-config',
-                # HP/Aruba
-                'hp_procurve': 'show running-config',
-                'hp_comware': 'display current-configuration',
-                'aruba_os': 'show running-config',
-                # Dell
-                'dell_force10': 'show running-config',
-                'dell_os10': 'show running-config',
-                'dell_powerconnect': 'show running-config',
-                # Extreme
-                'extreme_exos': 'show configuration',
-                'extreme_ers': 'show config',
-                'extreme_nos': 'show running-config',
-                # Nokia/Alcatel
-                'alcatel_sros': 'show configuration',
-                # Brocade
-                'brocade_fastiron': 'show running-config',
-                'brocade_netiron': 'show running-config',
-                # Fortinet
-                'fortinet': 'show full-configuration',
-                # MikroTik
-                'mikrotik_routeros': 'export',
-                # Eltex
-                'eltex': 'show running-config',
-                'eltex_esr': 'show running-config',
-                # ZTE
-                'zte': 'show running-config',
-            }
-
-            cmd = commands.get(device_type.split('_')[0], 'show running-config')
-
-            try:
-                connection = ConnectHandler(
-                    device_type=device_type,
-                    host=ip,
-                    username=os.getenv("DEVICE_USERNAME"),
-                    password=os.getenv("DEVICE_PASSWORD"),
-                    timeout=30,
-                )
-                connection.disable_paging()
-
-                config = connection.send_command(cmd, read_timeout=60)
-                logger.info(f"SSH config length: {len(config)} characters")
-                connection.disconnect()
-                return config
-            except Exception as e:
-                logger.error(f"SSH config failed for {ip}: {e}")
-                return ""
+        finally:
+            await self._snmp_set(ip, snmp_version, rowstatus_oid, 6)  # destroy
 
     async def _read_tftp_file(self, filename: str) -> str:
         """Чтение файла с TFTP сервера"""

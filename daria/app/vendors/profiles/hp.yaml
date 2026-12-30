@@ -1,0 +1,5 @@
+ssh:
+  platform: hp_comware
+  commands:
+    - "display current-configuration"
+  paging: "screen-length disable"

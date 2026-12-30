@@ -107,14 +107,19 @@ async def get_device(device_id: int) -> Dict[str, Any]:  # ← int вместо 
             snmp_data["interfaces_count"] = latest[4] or 0
             snmp_data["sysname"] = latest[5] or ""
             
-            # Сохраняем все конфиги для истории
-            snmp_data["config_history"] = [
-                {
+            # История: только реальные изменения (пропускаем подряд идущие одинаковые конфиги)
+            history = []
+            previous = None
+            for row in snapshot_result:
+                config_text = row[2] or ""
+                if config_text == previous:
+                    continue
+                previous = config_text
+                history.append({
                     "timestamp": row[3].isoformat() if row[3] else None,
-                    "config": row[2] or ""
-                }
-                for row in snapshot_result
-            ]
+                    "config": config_text
+                })
+            snmp_data["config_history"] = history
 
         # Получаем интерфейсы (старые уже удалены, берём все)
         interfaces_result = clickhouse.execute("""

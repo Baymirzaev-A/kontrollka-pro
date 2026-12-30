@@ -1,0 +1,6 @@
+ssh:
+  platform: nokia_sros
+  platform_by_device_type:
+    nokia_srlinux: nokia_srlinux
+  commands:
+    - "admin display-config"

@@ -1,0 +1,4 @@
+ssh:
+  platform: alcatel_aos
+  commands:
+    - "show running-config"

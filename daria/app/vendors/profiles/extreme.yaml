@@ -1,0 +1,8 @@
+ssh:
+  platform: null
+  platform_by_device_type:
+    extreme_exos: null
+  commands:
+    - "show configuration"
+  paging: "disable clipaging"
+  prompt: "[>#]\\s*$"

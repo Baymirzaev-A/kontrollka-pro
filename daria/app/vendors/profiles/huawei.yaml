@@ -1,0 +1,7 @@
+ssh:
+  platform: huawei_vrp
+  platform_by_device_type:
+    huawei_smartax: huawei_smartax
+  commands:
+    - "display current-configuration"
+  paging: "screen-length 0 temporary"

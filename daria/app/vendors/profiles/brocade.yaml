@@ -1,0 +1,6 @@
+ssh:
+  platform: null
+  commands:
+    - "show running-config"
+  paging: "skip-page-display"
+  prompt: "[>#]\\s*$"

@@ -1,0 +1,4 @@
+ssh:
+  platform: arista_eos
+  commands:
+    - "show running-config"

@@ -1,0 +1,14 @@
+# База для всех профилей. Вендорный профиль переопределяет поля.
+# platform: null -> generic SSH (asyncssh + prompt из профиля).
+ssh:
+  platform: null
+  commands:
+    - "show running-config"
+  paging: null
+  prompt: "[>#]\\s*$"
+normalize:
+  strip_patterns:
+    - "^Building configuration"
+    - "^Current configuration"
+    - "^!.*[Ll]ast (configuration|changed)"
+    - "^ntp clock-period"

@@ -1,0 +1,6 @@
+ssh:
+  platform: null
+  commands:
+    - "show running-config"
+  paging: "terminal length 0"
+  prompt: "[>#]\\s*$"

@@ -1,0 +1,4 @@
+ssh:
+  platform: dlink_os
+  commands:
+    - "show running-config"

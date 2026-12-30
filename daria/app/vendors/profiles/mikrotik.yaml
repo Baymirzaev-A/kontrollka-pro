@@ -1,0 +1,4 @@
+ssh:
+  platform: mikrotik_routeros
+  commands:
+    - "export"

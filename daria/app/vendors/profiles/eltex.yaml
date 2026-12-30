@@ -1,0 +1,10 @@
+# MES23xx/33xx — Cisco-подобный CLI, платформы в scrapli нет -> generic.
+# ESR — есть scrapli_community.eltex.esr. Paging на MES проверить на живой железке.
+ssh:
+  platform: null
+  platform_by_device_type:
+    eltex_esr: eltex_esr
+  commands:
+    - "show running-config"
+  paging: "terminal length 0"
+  prompt: "[>#]\\s*$"

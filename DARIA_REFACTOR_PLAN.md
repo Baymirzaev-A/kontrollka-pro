@@ -124,25 +124,31 @@ Zabbix — LLD и per-device credentials.
 одно «мёртвое» устройство не тормозит остальные; конфиг пока собирается старым путём.
 
 ### Фаза 3 — вендоры и конфиги (SSH без netmiko)
-- [ ] `vendors/registry.yaml`: префиксы sysObjectID → вендор (40+, оживить мёртвую карту
-      `_vendor_from_oid`), regex sysDescr как второй шанс. Удалить if-цепочку `_get_vendor`.
-- [ ] `vendors/profiles/*.yaml`: наследование default→vendor→model; ssh-команды, paging,
-      нормализация конфига (срезать timestamps, «Building configuration», счётчики — чтобы
-      diff в UI не мусорил).
-- [ ] `transport/ssh_scrapli.py`: `scrapli[asyncssh]` + `scrapli-community`
-      (Cisco/Juniper/Arista — ядро; Huawei VRP/MikroTik — community; Eltex/ZTE — generic-драйвер
-      с промптом/командами из нашего профиля). Таймауты transport/ops.
-- [ ] `collectors/config.py`: SSH-first; SNMP-copy только Cisco — исправить колонки по
-      CISCO-CONFIG-COPY-MIB (State=9: 1=waiting/2=running/3=successful/4=failed;
-      активация RowStatus=14 createAndGo=4, destroy=6), RW-community.
-- [ ] Хэш нормализованного конфига: новая версия в ClickHouse только при изменении.
-- [ ] Убрать `netmiko`, `paramiko` из `daria/requirements.txt` (paramiko остаётся только если
-      нужен asyncssh-совместимость — проверить; asyncssh самодостаточен).
-- [ ] Тесты: профили парсятся, наследование работает, нормализация на реальных конфигах.
+- [x] `vendors/registry.yaml`: 41 префикс sysObjectID → вендор (включая ZTE/QTECH/BDCOM/SNR);
+      if-цепочка `_get_vendor` удалена, вендор резолвится реестром.
+- [x] `vendors/profiles/*.yaml` (19 профилей): наследование default→vendor через deep merge;
+      ssh-команды, paging, prompt, нормализация. Покрыты scrapli-платформы: cisco_iosxe/nxos/iosxr/asa,
+      juniper_junos, arista_eos, huawei_vrp/smartax, eltex_esr, mikrotik_routeros, fortinet_fortios,
+      nokia_sros/srlinux, alcatel_aos, hp_comware, aruba_aoscx, dlink_os (проверено инстанцированием).
+      Eltex MES/ZTE/QTECH/Dell/Extreme/Brocade — generic asyncssh + prompt из профиля.
+- [x] `transport/ssh.py`: ScrapliSshTransport (AsyncScrapli + asyncssh, таймауты transport/ops)
+      и GenericSshTransport (shell-сессия, чтение до промпта, paging). Импорт ленивый.
+- [x] `collectors/config.py`: SSH-first; SNMP-copy только Cisco — колонки исправлены по
+      CISCO-CONFIG-COPY-MIB (Protocol=1, SourceFileType=2 running=3, DestFileType=3 network=1,
+      Server=4, File=5, State=9, RowStatus=14 createAndGo/destroy), polling state, destroy в finally.
+- [x] История конфигов: дедупликация подряд идущих одинаковых в `/api/devices/{id}`
+      (запись истории = реальное изменение; схема ClickHouse не менялась).
+- [x] `netmiko`, `paramiko` убраны из `daria/requirements.txt`; добавлены
+      `scrapli[asyncssh]==2024.7.30`, `scrapli-community==2024.7.30` (пин: новый scrapli
+      собирает нативную libscrapli и не поддерживает Windows AMD64; asyncssh-транспорт pure-Python).
+- [x] Тесты: реестр на sysObjectID из 8 фикстур, наследование профилей, resolve_platform,
+      нормализация, collect_config с fake-транспортом. 35 passed.
+- [ ] Живая проверка: сбор конфига Cisco/Huawei/Eltex MES (paging generic-профилей проверить
+      на железке); event loop не блокируется при «мёртвом» SSH-устройстве.
+- Примечание: `oid_resolver.py` и `vendor_oids.yaml` больше не импортируются — удалить после
+      живой верификации фаз 2–3.
 
-**Проверка:** сбор конфига с живой Cisco/Huawei/Eltex; event loop не блокируется
-(параллельный сбор с одним «мёртвым» SSH-устройством — API отвечает); повторный сбор
-без изменений не создаёт новую версию конфига; diff в UI чистый.
+**Проверка:** `pytest` — 35 passed; синтаксис discovery/devices OK. Живой прогон — по доступу.
 
 ### Фаза 4 — идентичность соседей и вынос сбора из API
 - [ ] Резолвинг соседа: chassis-id/MAC/serial → поиск среди известных устройств

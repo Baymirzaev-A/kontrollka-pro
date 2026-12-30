@@ -1,0 +1,4 @@
+ssh:
+  platform: fortinet_fortios
+  commands:
+    - "show full-configuration"

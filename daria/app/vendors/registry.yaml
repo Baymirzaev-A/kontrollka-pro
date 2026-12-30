@@ -1,0 +1,44 @@
+# Префикс sysObjectID -> вендор (ключ профиля в profiles/).
+# Матч по самому длинному префиксу; префиксы с точкой на конце.
+vendors:
+  - {prefix: "1.3.6.1.4.1.9.", vendor: cisco}
+  - {prefix: "1.3.6.1.4.1.2011.", vendor: huawei}
+  - {prefix: "1.3.6.1.4.1.2636.", vendor: juniper}
+  - {prefix: "1.3.6.1.4.1.3224.", vendor: juniper}      # NetScreen
+  - {prefix: "1.3.6.1.4.1.30065.", vendor: arista}
+  - {prefix: "1.3.6.1.4.1.6527.", vendor: nokia}         # TiMOS / SROS
+  - {prefix: "1.3.6.1.4.1.6486.", vendor: alcatel}       # ALU enterprise
+  - {prefix: "1.3.6.1.4.1.25506.", vendor: h3c}
+  - {prefix: "1.3.6.1.4.1.674.", vendor: dell}
+  - {prefix: "1.3.6.1.4.1.11.", vendor: hp}
+  - {prefix: "1.3.6.1.4.1.45.", vendor: aruba}           # legacy
+  - {prefix: "1.3.6.1.4.1.14823.", vendor: aruba}
+  - {prefix: "1.3.6.1.4.1.12356.", vendor: fortinet}
+  - {prefix: "1.3.6.1.4.1.25461.", vendor: paloalto}
+  - {prefix: "1.3.6.1.4.1.2620.", vendor: checkpoint}
+  - {prefix: "1.3.6.1.4.1.1916.", vendor: extreme}
+  - {prefix: "1.3.6.1.4.1.1588.", vendor: brocade}
+  - {prefix: "1.3.6.1.4.1.1991.", vendor: ruckus}
+  - {prefix: "1.3.6.1.4.1.25053.", vendor: ruckus}
+  - {prefix: "1.3.6.1.4.1.35265.", vendor: eltex}
+  - {prefix: "1.3.6.1.4.1.14988.", vendor: mikrotik}
+  - {prefix: "1.3.6.1.4.1.41112.", vendor: ubiquiti}
+  - {prefix: "1.3.6.1.4.1.10002.", vendor: ubiquiti}
+  - {prefix: "1.3.6.1.4.1.8072.", vendor: linux}         # net-snmp
+  - {prefix: "1.3.6.1.4.1.12325.", vendor: freebsd}      # pfSense тоже
+  - {prefix: "1.3.6.1.4.1.30155.", vendor: openbsd}
+  - {prefix: "1.3.6.1.4.1.6876.", vendor: vmware}
+  - {prefix: "1.3.6.1.4.1.311.", vendor: microsoft}
+  - {prefix: "1.3.6.1.4.1.3902.", vendor: zte}
+  - {prefix: "1.3.6.1.4.1.27514.", vendor: qtech}
+  - {prefix: "1.3.6.1.4.1.3320.", vendor: bdcom}
+  - {prefix: "1.3.6.1.4.1.40418.", vendor: snr}
+  - {prefix: "1.3.6.1.4.1.171.", vendor: dlink}
+  - {prefix: "1.3.6.1.4.1.11863.", vendor: tplink}
+  - {prefix: "1.3.6.1.4.1.890.", vendor: zyxel}
+  - {prefix: "1.3.6.1.4.1.4526.", vendor: netgear}
+  - {prefix: "1.3.6.1.4.1.207.", vendor: allied}
+  - {prefix: "1.3.6.1.4.1.43.", vendor: threecom}
+  - {prefix: "1.3.6.1.4.1.17713.", vendor: cambium}
+  - {prefix: "1.3.6.1.4.1.259.", vendor: edgecore}       # Accton
+  - {prefix: "1.3.6.1.4.1.26543.", vendor: sonicwall}
