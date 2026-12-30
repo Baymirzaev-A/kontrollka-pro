@@ -1931,15 +1931,6 @@ def api_daria_collect_status(device_id):
         return jsonify({'single': None, 'global': None, 'error': 'DARIA service unavailable'}), 503
 
 
-@app.route('/api/devices/rediscover-all', methods=['POST'])
-@login_required
-def api_rediscover_all_devices():
-    """Принудительный сбор по всем устройствам"""
-    from celery_app import collect_all_devices_task
-
-    task = collect_all_devices_task.delay()
-    return jsonify({'success': True, 'task_id': task.id, 'message': 'Сбор данных запущен в очередь'})
-
 @app.context_processor
 def inject_daria_url():
     return {
