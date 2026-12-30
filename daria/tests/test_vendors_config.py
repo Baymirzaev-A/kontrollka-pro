@@ -42,6 +42,13 @@ def test_profile_inheritance():
     assert get_profile("linux")["ssh"]["commands"] == []
 
 
+def test_frr_profile():
+    frr = get_profile("frr")
+    assert frr["ssh"]["commands"] == ["show running-config"]
+    assert frr["ssh"]["paging"] == "terminal length 0"
+    assert resolve_platform(frr, "frr") is None  # generic asyncssh, vtysh
+
+
 def test_resolve_platform():
     cisco = get_profile("cisco")
     assert resolve_platform(cisco, "cisco_ios") == "cisco_iosxe"

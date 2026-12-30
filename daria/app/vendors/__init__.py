@@ -8,6 +8,12 @@ _DIR = Path(__file__).parent
 _registry = None
 _profiles: dict = {}
 
+VENDOR_DISPLAY = {
+    "frr": "FRR", "h3c": "H3C", "mikrotik": "MikroTik", "zte": "ZTE",
+    "qtech": "QTECH", "dlink": "D-Link", "tplink": "TP-Link",
+    "threecom": "3Com", "snr": "SNR", "bdcom": "BDCOM",
+}
+
 
 def _load_registry():
     global _registry

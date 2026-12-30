@@ -500,8 +500,11 @@ def get_device_params(device):
         params['timeout'] = 60
     elif device['device_type'].startswith('brocade'):
         params['global_delay_factor'] = 2
+    elif device['device_type'] == 'frr':
+        # FRR: shell пользователя — vtysh; netmiko-типа frr нет, подключаемся как linux
+        params['device_type'] = 'linux'
 
-    if DEVICE_ENABLE and device['device_type'] not in ['juniper', 'mikrotik_routeros', 'linux']:
+    if DEVICE_ENABLE and device['device_type'] not in ['juniper', 'mikrotik_routeros', 'linux', 'frr']:
         params['secret'] = DEVICE_ENABLE
 
     return params

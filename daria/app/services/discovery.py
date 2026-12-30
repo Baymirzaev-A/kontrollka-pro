@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 from app.transport import CliSnmpTransport, SnmpCredentials
 from app.collectors import collect_interfaces, collect_neighbors, collect_serial, collect_firmware
 from app.collectors.config import build_ssh_transport, collect_config
-from app.vendors import get_profile, resolve_vendor
+from app.vendors import VENDOR_DISPLAY, get_profile, resolve_vendor
 
 DEVICE_QUERY = (
     'SELECT id, name, host, device_type, snmp_version, "group", '
@@ -107,7 +107,10 @@ class DiscoveryEngine:
         try:
             sys_object_id = await transport.get("1.3.6.1.2.1.1.2.0")
             vendor_key = resolve_vendor(sys_object_id)
-            vendor = vendor_key.capitalize() if vendor_key != "unknown" else "Unknown"
+            # device_type уточняет вендора там, где sysObjectID общий (net-snmp у FRR)
+            if (device.get("device_type") or "").startswith("frr"):
+                vendor_key = "frr"
+            vendor = VENDOR_DISPLAY.get(vendor_key, vendor_key.capitalize() if vendor_key != "unknown" else "Unknown")
             if not sys_object_id:
                 errors["snmp"] = "нет ответа по SNMP (sysObjectID)"
         except Exception as e:

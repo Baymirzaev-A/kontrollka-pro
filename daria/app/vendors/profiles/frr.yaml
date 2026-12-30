@@ -1,0 +1,13 @@
+# FRRouting: shell пользователя — vtysh, конфиг = "show running-config".
+# Платформы scrapli нет -> generic asyncssh; промпт vtysh "<hostname>#".
+ssh:
+  platform: null
+  commands:
+    - "show running-config"
+  paging: "terminal length 0"
+  prompt: "[>#]\\s*$"
+normalize:
+  strip_patterns:
+    - "^Building configuration"
+    - "^Current configuration"
+    - "^!.*[Ll]ast (configuration|changed)"
