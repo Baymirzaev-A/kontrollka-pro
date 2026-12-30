@@ -23,8 +23,8 @@ DEVICE_QUERY = (
 
 class DiscoveryEngine:
     def __init__(self):
-        self.ssh_semaphore = asyncio.Semaphore(50)
-        self.device_semaphore = asyncio.Semaphore(20)
+        self.ssh_semaphore = asyncio.Semaphore(int(os.getenv("DARIA_SSH_CONCURRENCY", "50")))
+        self.device_semaphore = asyncio.Semaphore(int(os.getenv("DARIA_DEVICE_CONCURRENCY", "20")))
         self.tasks = {}
 
     def clean_value(self, value):

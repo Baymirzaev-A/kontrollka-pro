@@ -99,16 +99,33 @@ services:
     build:
       context: .
       dockerfile: dockerfile.celery
-    container_name: kontrollka_celery_worker
     restart: always
     deploy:
       mode: replicated
       replicas: ${CELERY_WORKERS:-3}
-    command: celery -A celery_app worker --beat --concurrency=${CELERY_CONCURRENCY:-5} --loglevel=info
+    command: celery -A celery_app worker --concurrency=${CELERY_CONCURRENCY:-5} --loglevel=info
     environment:
       - REDIS_URL=redis://redis:6379/0
       - DEVICE_USERNAME=${DEVICE_USERNAME:-admin}
       - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
+    volumes:
+      - .:/app
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - kontrollka_network
+
+  # Beat — ровно один экземпляр: иначе расписание дублируется по числу воркеров
+  celery-beat:
+    build:
+      context: .
+      dockerfile: dockerfile.celery
+    container_name: kontrollka_celery_beat
+    restart: always
+    command: celery -A celery_app beat --loglevel=info
+    environment:
+      - REDIS_URL=redis://redis:6379/0
       - DARIA_SCHEDULE=${DARIA_SCHEDULE:-0 2 * * 0}
     volumes:
       - .:/app

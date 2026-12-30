@@ -210,6 +210,26 @@ pytest                              # 40 тестов на реальных SNMP
 `labs/snmp-lab/` — containerlab-лаба (FRR + snmpd + lldpd, v2c/v3) для живой проверки сбора:
 развёртывание, регистрация устройств и проверка — в `labs/snmp-lab/README.md`.
 
+## 📈 Масштабирование
+
+Всё вынесено в `.env` — масштабирование без правки кода:
+
+| Компонент | Переменная | Как масштабируется |
+|---|---|---|
+| UI (Flask) | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | процессы/потоки gunicorn+eventlet внутри контейнера; горизонтально — несколько реплик за nginx (заготовка в compose) |
+| Celery-воркеры | `CELERY_WORKERS`, `CELERY_CONCURRENCY` | реплики контейнеров × параллельные задачи |
+| Celery-beat | — | **ровно один** отдельный сервис `celery-beat` (иначе расписание дублировалось бы по числу воркеров) |
+| DARIA API | `DARIA_API_WORKERS` | процессы gunicorn/UvicornWorker (формула: 2 × ядра CPU) |
+| DARIA worker | `DARIA_WORKERS` | реплики контейнеров; конкурируют за задачи Redis-очереди (BRPOP атомарен — задача достаётся ровно одному) |
+| Параллелизм сбора | `DARIA_DEVICE_CONCURRENCY`, `DARIA_SSH_CONCURRENCY` | устройств / SSH-сессий одновременно внутри одного worker |
+
+Пример: 4 ядра, ~200 устройств → `GUNICORN_WORKERS=2`, `CELERY_WORKERS=2`,
+`DARIA_API_WORKERS=4`, `DARIA_WORKERS=2`, `DARIA_DEVICE_CONCURRENCY=20`.
+Применить: `docker compose -f docker-compose.yml -f docker-compose.ucmdb.yml up -d`.
+
+Очереди и хранилища горизонтальным репликам не мешают: Postgres/Neo4j/ClickHouse держат
+конкурентные записи, статусы задач изолированы по task_id в Redis.
+
 ## 🛡️ Безопасность
 
 - HTTPS + HSTS, ролевая модель, проверка сессии, аудит действий.
