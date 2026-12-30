@@ -3,7 +3,15 @@ import pytest
 
 from app.collectors import collect_interfaces, collect_neighbors, collect_serial, collect_firmware
 from app.collectors.interfaces import IF_NAME, IF_DESCR
+from app.collectors.neighbors import _port_name
 from fixture_transport import FixtureSnmpTransport
+
+
+def test_port_name_mac_falls_back_to_desc():
+    assert _port_name("AA:C1:AB:E9:A0:B1", "eth1", "315") == "eth1"
+    assert _port_name("GigabitEthernet0/0/1", "uplink", "1") == "GigabitEthernet0/0/1"
+    assert _port_name(None, "eth2", "317") == "eth2"
+    assert _port_name(None, None, "317") == "317"
 
 
 @pytest.mark.asyncio

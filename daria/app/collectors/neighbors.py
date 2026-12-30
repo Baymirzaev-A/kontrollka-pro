@@ -6,15 +6,26 @@ CDP cacheTable: двухчастный индекс ifIndex.deviceIndex;
 локальный порт — ifName/ifDescr по ifIndex.
 """
 import asyncio
-from typing import Dict, List
+import re
+from typing import Dict, List, Optional
 
 from app.collectors.interfaces import IF_NAME, IF_DESCR
 
 LLDP_REM_CHASSIS_ID = "1.0.8802.1.1.2.1.4.1.1.5"
 LLDP_REM_PORT_ID = "1.0.8802.1.1.2.1.4.1.1.7"
+LLDP_REM_PORT_DESC = "1.0.8802.1.1.2.1.4.1.1.8"
 LLDP_REM_SYS_NAME = "1.0.8802.1.1.2.1.4.1.1.9"
 LLDP_LOC_PORT_ID = "1.0.8802.1.1.2.1.3.7.1.3"
 LLDP_LOC_PORT_DESC = "1.0.8802.1.1.2.1.3.7.1.4"
+
+_MAC_RE = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
+
+def _port_name(port_id: Optional[str], port_desc: Optional[str], fallback: str) -> str:
+    """PortIdsubtype=mac даёт MAC вместо имени — берём PortDescr."""
+    if port_id and not _MAC_RE.fullmatch(port_id):
+        return port_id
+    return port_desc or port_id or fallback
 
 CDP_CACHE_DEVICE_ID = "1.3.6.1.4.1.9.9.23.1.2.1.1.6"
 CDP_CACHE_DEVICE_PORT = "1.3.6.1.4.1.9.9.23.1.2.1.1.7"
@@ -25,8 +36,9 @@ async def collect_lldp(transport) -> List[Dict]:
     chassis = await transport.walk(LLDP_REM_CHASSIS_ID)
     if not chassis:
         return []
-    port_ids, sys_names, loc_ids, loc_descs = await asyncio.gather(
+    port_ids, port_descs, sys_names, loc_ids, loc_descs = await asyncio.gather(
         transport.walk(LLDP_REM_PORT_ID),
+        transport.walk(LLDP_REM_PORT_DESC),
         transport.walk(LLDP_REM_SYS_NAME),
         transport.walk(LLDP_LOC_PORT_ID),
         transport.walk(LLDP_LOC_PORT_DESC),
@@ -37,13 +49,12 @@ async def collect_lldp(transport) -> List[Dict]:
         if len(parts) != 3:
             continue
         loc_port_num = parts[1]
-        local_port = loc_ids.get(loc_port_num) or loc_descs.get(loc_port_num) or loc_port_num
         neighbors.append({
             "protocol": "LLDP",
             "neighbor_id": sys_names.get(suffix) or chassis_id,
             "neighbor_chassis": chassis_id,
-            "local_port": local_port,
-            "remote_port": port_ids.get(suffix) or "unknown",
+            "local_port": _port_name(loc_ids.get(loc_port_num), loc_descs.get(loc_port_num), loc_port_num),
+            "remote_port": _port_name(port_ids.get(suffix), port_descs.get(suffix), "unknown"),
             "platform": "unknown",
         })
     return neighbors

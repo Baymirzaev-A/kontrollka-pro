@@ -29,14 +29,7 @@ def get_neo4j_driver():
     global neo4j_driver
     if neo4j_driver is None:
         raise RuntimeError("Neo4j driver not initialized")
-    try:
-        # Проверяем, живо ли соединение
-        neo4j_driver.verify_connectivity()
-    except Exception as e:
-        logger.warning(f"Neo4j connection lost: {e}, reconnecting...")
-        # Пересоздаем драйвер
-        asyncio.create_task(init_neo4j())
-        raise RuntimeError("Neo4j driver reconnecting")
+    # AsyncDriver переподключается сам; синхронный verify_connectivity здесь не работал
     return neo4j_driver
 
 async def close_neo4j():
