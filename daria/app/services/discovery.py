@@ -124,6 +124,8 @@ class DiscoveryEngine:
             sys_object_id = await transport.get("1.3.6.1.2.1.1.2.0")
             vendor_key = resolve_vendor(sys_object_id)
             vendor = vendor_key.capitalize() if vendor_key != "unknown" else "Unknown"
+            if not sys_object_id:
+                errors["snmp"] = "нет ответа по SNMP (sysObjectID)"
         except Exception as e:
             vendor_key = "unknown"
             vendor = "Unknown"
