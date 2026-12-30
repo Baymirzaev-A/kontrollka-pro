@@ -22,9 +22,9 @@ async def run_task(engine, task: dict):
             await set_status(task_id, {"status": "completed", "devices_found": 1,
                                        "errors": errors or {}, "finished_at": now_iso()})
         else:
-            errors = await engine.collect_all_devices()
-            await set_status(task_id, {"status": "completed", "devices_found": -1,
-                                       "errors": errors or {}, "finished_at": now_iso()})
+            results = await engine.collect_all_devices()
+            await set_status(task_id, {"status": "completed", "devices_found": len(results or {}),
+                                       "results": results or {}, "finished_at": now_iso()})
     except Exception as e:
         logger.error(f"Task {task_id} failed: {e}")
         await set_status(task_id, {"status": "failed", "devices_found": 0,

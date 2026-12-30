@@ -79,6 +79,16 @@ async def collect_all_devices_manual(background_tasks: BackgroundTasks):
     return {"status": "started", "task_id": task_id}
 
 
+@router.get("/last-global")
+async def last_global():
+    """Последний периодический/глобальный опрос: результаты по всем устройствам (для Dashboard)."""
+    global_id = await queue.get_last_task_id(queue.LAST_GLOBAL_KEY)
+    glob = await queue.get_status(global_id) if global_id else None
+    if glob:
+        glob["task_id"] = global_id
+    return glob or {}
+
+
 @router.get("/collect-status/{device_id}")
 async def collect_status(device_id: str):
     """Статус последнего одиночного опроса устройства и последнего глобального опроса."""

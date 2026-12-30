@@ -64,7 +64,126 @@
                     <div class="text-3xl font-bold">{{ site_count }}</div><div class="text-xs text-dark-muted mt-1">{{ site_list|join(', ') or 'площадок' }}</div>
                 </div>
             </div>
+
+            <!-- Отчёт последнего периодического опроса -->
+            <section class="mt-8 bg-dark-card border border-dark-border rounded-xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-dark-border">
+                    <div>
+                        <h2 class="text-lg font-semibold">Последний периодический опрос</h2>
+                        <div id="reportMeta" class="text-xs text-dark-muted mt-1">Загрузка…</div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div id="reportChips" class="flex items-center gap-2 text-xs mr-2"></div>
+                        <button onclick="loadGlobalReport()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Обновить</button>
+                        <button onclick="downloadReportCsv()" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Скачать CSV</button>
+                        <button onclick="toggleReportBody()" id="reportToggle" class="px-3 py-1.5 rounded-lg border border-dark-border text-sm hover:bg-dark-border">Свернуть</button>
+                    </div>
+                </div>
+                <div id="reportBody">
+                    <div class="flex flex-wrap gap-3 p-4 border-b border-dark-border">
+                        <input id="reportSearch" oninput="renderReportRows()" placeholder="Поиск по имени устройства…"
+                               class="bg-dark-bg border border-dark-border rounded-lg px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-primary">
+                        <select id="reportFilter" onchange="renderReportRows()"
+                                class="bg-dark-bg border border-dark-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-primary">
+                            <option value="all">Все устройства</option>
+                            <option value="errors">Только с ошибками</option>
+                            <option value="ok">Только без ошибок</option>
+                        </select>
+                        <span id="reportCount" class="text-xs text-dark-muted self-center"></span>
+                    </div>
+                    <div class="overflow-auto max-h-[28rem]">
+                        <table class="w-full text-sm">
+                            <thead class="sticky top-0 bg-dark-card z-10">
+                                <tr class="text-left text-dark-muted text-xs border-b border-dark-border">
+                                    <th class="px-5 py-2 w-8"></th>
+                                    <th class="px-2 py-2">Устройство</th>
+                                    <th class="px-2 py-2">Статус</th>
+                                    <th class="px-2 py-2">Ошибки (кратко)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reportRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
         </main>
     </div>
+<script>
+// ===== ОТЧЁТ ПЕРИОДИЧЕСКОГО ОПРОСА =====
+let reportData=null;
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function loadGlobalReport(){
+  try{
+    const r=await fetch('/api/daria/global-report');
+    reportData=await r.json();
+  }catch(e){ reportData=null; }
+  renderReportMeta(); renderReportRows();
+}
+function reportEntries(){
+  const res=(reportData&&reportData.results)||{};
+  return Object.entries(res)
+    .map(([name,errors])=>({name, errors:errors||{}, ok:Object.keys(errors||{}).length===0}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+}
+function renderReportMeta(){
+  const meta=document.getElementById('reportMeta'), chips=document.getElementById('reportChips');
+  if(!reportData||!reportData.status){ meta.textContent='Опрос ещё не запускался'; chips.innerHTML=''; return; }
+  if(reportData.status==='queued'||reportData.status==='running'){
+    meta.textContent='В процессе… (начат '+(reportData.started_at?new Date(reportData.started_at).toLocaleString():'')+')';
+    chips.innerHTML=''; return;
+  }
+  const entries=reportEntries(), bad=entries.filter(e=>!e.ok).length;
+  meta.textContent='Завершён '+(reportData.finished_at?new Date(reportData.finished_at).toLocaleString():'')+' · устройств: '+entries.length;
+  chips.innerHTML=
+    '<span class="px-2 py-1 rounded-full bg-green-500/10 text-green-400">Без ошибок: '+(entries.length-bad)+'</span>'+
+    '<span class="px-2 py-1 rounded-full '+(bad?'bg-yellow-500/10 text-yellow-400':'bg-dark-bg text-dark-muted')+'">С ошибками: '+bad+'</span>';
+}
+function renderReportRows(){
+  const q=(document.getElementById('reportSearch').value||'').toLowerCase();
+  const f=document.getElementById('reportFilter').value;
+  const all=reportEntries();
+  let entries=all.filter(e=>e.name.toLowerCase().includes(q));
+  if(f==='errors') entries=entries.filter(e=>!e.ok);
+  if(f==='ok') entries=entries.filter(e=>e.ok);
+  document.getElementById('reportCount').textContent='Показано '+entries.length+' из '+all.length;
+  const rows=document.getElementById('reportRows');
+  if(!entries.length){ rows.innerHTML='<tr><td colspan="4" class="px-5 py-4 text-dark-muted">Ничего не найдено</td></tr>'; return; }
+  rows.innerHTML=entries.map((e,i)=>{
+    const errs=Object.entries(e.errors);
+    const brief=errs.length?errs.map(([k])=>k).join(', '):'—';
+    const detail=errs.length
+      ? errs.map(([k,v])=>'<div class="mb-1"><b>'+esc(k)+'</b>: '+esc(typeof v==='object'?JSON.stringify(v):String(v))+'</div>').join('')
+      : 'Нет ошибок';
+    return '<tr class="border-b border-dark-border/50 hover:bg-dark-bg/50 cursor-pointer" onclick="toggleReportDetail('+i+')" title="Нажмите, чтобы раскрыть подробности">'
+      +'<td class="px-5 py-2 '+(e.ok?'text-green-400':'text-yellow-400')+'">'+(e.ok?'✓':'⚠')+'</td>'
+      +'<td class="px-2 py-2 font-medium">'+esc(e.name)+'</td>'
+      +'<td class="px-2 py-2 '+(e.ok?'text-green-400':'text-yellow-400')+'">'+(e.ok?'Без ошибок':'Ошибки: '+errs.length)+'</td>'
+      +'<td class="px-2 py-2 text-dark-muted text-xs">'+esc(brief)+'</td></tr>'
+      +'<tr id="rdetail_'+i+'" class="hidden"><td colspan="4" class="px-5 py-2 bg-dark-bg text-xs text-red-300">'+detail+'</td></tr>';
+  }).join('');
+}
+function toggleReportDetail(i){ const el=document.getElementById('rdetail_'+i); if(el) el.classList.toggle('hidden'); }
+function toggleReportBody(){
+  const body=document.getElementById('reportBody'), btn=document.getElementById('reportToggle');
+  const hidden=body.classList.toggle('hidden');
+  btn.textContent=hidden?'Развернуть':'Свернуть';
+}
+function csvCell(v){ v=String(v); return '"'+v.replace(/"/g,'""')+'"'; }
+function downloadReportCsv(){
+  const entries=reportEntries();
+  const lines=['device;status;errors;finished_at'];
+  entries.forEach(e=>{
+    const errs=Object.entries(e.errors).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join(' | ');
+    lines.push([e.name, e.ok?'ok':'error', errs, (reportData&&reportData.finished_at)||''].map(csvCell).join(';'));
+  });
+  const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='kontrollka-collect-report.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+loadGlobalReport();
+</script>
 </body>
 </html>

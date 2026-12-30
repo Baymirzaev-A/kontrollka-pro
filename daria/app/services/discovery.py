@@ -80,7 +80,7 @@ class DiscoveryEngine:
 
         logger.info(f"Starting collection for {len(devices)} devices")
         results = await asyncio.gather(*(self._collect_with_budget(device) for device in devices))
-        return {name: errors for name, errors in results if errors}
+        return {name: errors for name, errors in results}
 
     async def collect_single_device(self, device_id: str):
         """Сбор данных по одному устройству"""

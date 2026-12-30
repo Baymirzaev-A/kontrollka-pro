@@ -376,7 +376,6 @@ tailwind.config = {
     <button class="text-dark-muted hover:text-white text-xl leading-none" onclick="closeCollectStatus()">&times;</button>
   </div>
   <div id="collectStatusRows"><div class="loading">Загрузка…</div></div>
-  <p class="text-xs text-dark-muted mt-3">Периодический опрос всех устройств — по расписанию {{ daria_schedule }} (DARIA_SCHEDULE).</p>
 </div></div>
 
 <div id="toastContainer"></div>
@@ -654,10 +653,19 @@ function collectErrorDetail(errors){
     return `<div class="mb-1"><b>${escapeHtml(k)}</b><br>${text}</div>`;
   }).join('');
 }
+function deviceGlobalStatus(g, name){
+  if(!g) return null;
+  if(g.status==='queued'||g.status==='running') return {status:g.status};
+  if(g.status==='failed') return {status:'failed', error:g.error, finished_at:g.finished_at};
+  const results=g.results||g.errors||{};
+  if(!(name in results)) return {status:'skipped', finished_at:g.finished_at};
+  return {status:'completed', finished_at:g.finished_at, errors:results[name]};
+}
 function renderCollectRow(title, s, kind){
   let state='ещё не запускался', cls='text-dark-muted', detail='';
   if(s){
     if(s.status==='queued'||s.status==='running'){ state='В процессе…'; cls='text-yellow-400'; }
+    else if(s.status==='skipped'){ state='Не участвовал в последнем опросе'; cls='text-dark-muted'; }
     else if(s.status==='completed'){
       const n=Object.keys(s.errors||{}).length;
       state='Завершён '+(s.finished_at?new Date(s.finished_at).toLocaleString():'')+(n?` · ошибок: ${n}`:' · без ошибок');
@@ -683,8 +691,9 @@ async function loadCollectStatus(){
   try{
     const r=await fetch(`/api/daria/collect-status/${deviceId}`);
     const d=await r.json();
+    const name=(currentDeviceData&&currentDeviceData.name)||'';
     box.innerHTML=renderCollectRow('Опрос этого устройства', d.single, 'single')
-                 +renderCollectRow('Периодический опрос всех устройств', d.global, 'global');
+                 +renderCollectRow('Периодический опрос этого устройства', deviceGlobalStatus(d.global, name), 'global');
     const running=[d.single,d.global].some(s=>s&&(s.status==='queued'||s.status==='running'));
     if(running){ collectPollTimer=setTimeout(loadCollectStatus,2000); }
     else if(d.single&&d.single.status==='completed'&&collectSeenTask!==d.single.task_id){
