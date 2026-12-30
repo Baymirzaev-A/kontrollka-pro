@@ -29,8 +29,11 @@ async def run_task(engine, task: dict):
 
 
 async def main():
+    from app.core.db import init_neo4j, init_clickhouse, close_neo4j, close_clickhouse
     from app.services.discovery import DiscoveryEngine
 
+    await init_neo4j()
+    init_clickhouse()
     engine = DiscoveryEngine()
     r = get_redis()
     logger.info("DARIA worker started, waiting for tasks")
@@ -43,6 +46,8 @@ async def main():
             await run_task(engine, task)
     finally:
         await r.aclose()
+        await close_neo4j()
+        await close_clickhouse()
 
 
 if __name__ == "__main__":
