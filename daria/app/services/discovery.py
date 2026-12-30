@@ -3,26 +3,11 @@ import os
 import asyncpg
 import logging
 import json
-import subprocess
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import Optional
 from app.core.db import get_neo4j_driver, get_clickhouse_client
 
 logger = logging.getLogger(__name__)
-
-# CISCO-CONFIG-COPY-MIB (ccCopyTable), колонки по MIB:
-# 1 ccCopyProtocol, 2 ccCopySourceFileType, 3 ccCopyDestFileType,
-# 4 ccCopyServerAddress, 5 ccCopyFileName, 9 ccCopyState, 14 ccCopyEntryRowStatus.
-CISCO_CONFIG_COPY = {
-    'table': '1.3.6.1.4.1.9.9.96.1.1.1.1',
-    'protocol_oid': 1,    # 1 = tftp
-    'source_oid': 2,      # 3 = runningConfig
-    'dest_oid': 3,        # 1 = networkFile
-    'server_oid': 4,
-    'file_oid': 5,
-    'state_oid': 9,       # 1 waiting, 2 running, 3 successful, 4 failed
-    'rowstatus_oid': 14,  # 4 createAndGo, 6 destroy
-}
 
 from app.transport import CliSnmpTransport, SnmpCredentials
 from app.collectors import collect_interfaces, collect_neighbors, collect_serial, collect_firmware
@@ -38,7 +23,6 @@ DEVICE_QUERY = (
 
 class DiscoveryEngine:
     def __init__(self):
-        self.semaphore = asyncio.Semaphore(200)
         self.ssh_semaphore = asyncio.Semaphore(50)
         self.device_semaphore = asyncio.Semaphore(20)
         self.tasks = {}
@@ -157,7 +141,7 @@ class DiscoveryEngine:
 
         # Конфиг: SSH-first по профилю вендора, SNMP-copy fallback только Cisco
         try:
-            config = await self._get_config(ip, credentials.version, device.get("device_type", ""), vendor_key)
+            config = await self._get_config(ip, device.get("device_type", ""), vendor_key)
             if not config:
                 logger.warning(f"No config for {ip}")
                 errors["config"] = "No config collected"
@@ -198,8 +182,12 @@ class DiscoveryEngine:
             logger.warning(f"Partial collection for {ip}: {errors}")
         return errors
 
-    async def _get_config(self, ip: str, snmp_version: str, device_type: str, vendor: str) -> str:
-        """SSH-first (scrapli/generic по профилю); SNMP-copy только Cisco"""
+    async def _get_config(self, ip: str, device_type: str, vendor: str) -> str:
+        """Конфиг только по SSH (scrapli/generic по профилю вендора).
+
+        SNMP-copy (CISCO-CONFIG-COPY-MIB + TFTP) удалён: требует RW-community
+        и plaintext-TFTP; индустриальный стандарт (Oxidized/RANCID) — CLI по SSH.
+        """
         profile = get_profile(vendor)
         async with self.ssh_semaphore:
             try:
@@ -214,135 +202,7 @@ class DiscoveryEngine:
                     return config
             except Exception as e:
                 logger.warning(f"SSH config failed for {ip}: {e}")
-
-        if vendor == "cisco":
-            return await self._get_config_snmp(ip, snmp_version) or ""
         return ""
-
-    async def _get_config_snmp(self, ip: str, snmp_version: str) -> Optional[str]:
-        """Выгрузка конфига Cisco через TFTP (CISCO-CONFIG-COPY-MIB, RW-community)"""
-        tftp_server = os.getenv("TFTP_SERVER", "")
-        if not tftp_server:
-            logger.warning("TFTP_SERVER not set, skipping SNMP config")
-            return None
-
-        import random, time
-        index = random.randint(1, 65535)
-        filename = f"config_{ip.replace('.', '_')}_{int(time.time())}.cfg"
-
-        mib = CISCO_CONFIG_COPY
-        base = mib['table']
-        rowstatus_oid = f"{base}.{mib['rowstatus_oid']}.{index}"
-        state_oid = f"{base}.{mib['state_oid']}.{index}"
-
-        try:
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['protocol_oid']}.{index}", 1)  # tftp
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['source_oid']}.{index}", 3)    # runningConfig
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['dest_oid']}.{index}", 1)      # networkFile
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['server_oid']}.{index}", tftp_server)
-            await self._snmp_set(ip, snmp_version, f"{base}.{mib['file_oid']}.{index}", filename)
-            await self._snmp_set(ip, snmp_version, rowstatus_oid, 4)  # createAndGo
-
-            for _ in range(30):
-                state = await self._snmp_get(ip, snmp_version, state_oid)
-                if state == '3':  # successful
-                    break
-                if state == '4':  # failed
-                    raise Exception("Config copy failed (ccCopyState=4)")
-                await asyncio.sleep(1)
-            else:
-                raise Exception("Config copy timeout (ccCopyState)")
-
-            return await self._read_tftp_file(filename)
-
-        except Exception as e:
-            logger.error(f"SNMP config failed for {ip}: {e}")
-            return None
-        finally:
-            await self._snmp_set(ip, snmp_version, rowstatus_oid, 6)  # destroy
-
-    async def _read_tftp_file(self, filename: str) -> str:
-        """Чтение файла с TFTP сервера"""
-        tftp_server = os.getenv("TFTP_SERVER", "")
-        tftp_dir = os.getenv("TFTP_DIR", "/var/lib/tftpboot")
-
-        # Ждём появления файла
-        for _ in range(10):
-            filepath = os.path.join(tftp_dir, filename)
-            if os.path.exists(filepath):
-                with open(filepath, 'r') as f:
-                    content = f.read()
-                os.remove(filepath)
-                return content
-            await asyncio.sleep(0.5)
-
-        return ""
-
-    async def _snmp_set(self, ip: str, snmp_version: str, oid: str, value) -> bool:
-        async with self.semaphore:
-            try:
-                val_type = 'i' if isinstance(value, int) else 's'
-                if snmp_version == "v3":
-                    cmd = ['snmpset', '-v3', '-u', os.getenv("SNMP_V3_USER", "daria"),
-                           '-l', 'authPriv', '-a', 'SHA', '-A', os.getenv("SNMP_V3_AUTH_PASSWORD", ""),
-                           '-x', 'AES', '-X', os.getenv("SNMP_V3_PRIV_PASSWORD", ""),
-                           ip, oid, val_type, str(value)]
-                else:
-                    cmd = ['snmpset', '-v2c', '-c', os.getenv("SNMP_COMMUNITY", "public"),
-                           ip, oid, val_type, str(value)]
-                # Асинхронный запуск
-                process = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-                )
-                stdout, stderr = await process.communicate()
-                if process.returncode == 0:
-                    logger.info(f"SNMP SET success: {oid}={value}")
-                    return True
-                else:
-                    logger.error(f"SNMP SET failed: {stderr.decode()}")
-                    return False
-            except Exception as e:
-                logger.error(f"SNMP SET exception: {e}")
-                return False
-
-    async def _snmp_get(self, ip: str, snmp_version: str, oid: str) -> Optional[str]:
-        async with self.semaphore:
-            try:
-                if snmp_version == "v3":
-                    cmd = [
-                        'snmpget', '-v3', '-Oqv',
-                        '-u', os.getenv("SNMP_V3_USER", "daria"),
-                        '-l', 'authPriv',
-                        '-a', os.getenv("SNMP_V3_AUTH_PROTOCOL", "SHA"),
-                        '-A', os.getenv("SNMP_V3_AUTH_PASSWORD", ""),
-                        '-x', os.getenv("SNMP_V3_PRIV_PROTOCOL", "AES"),
-                        '-X', os.getenv("SNMP_V3_PRIV_PASSWORD", ""),
-                        ip, oid
-                    ]
-                else:
-                    cmd = [
-                        'snmpget', '-v2c', '-Oqv',
-                        '-c', os.getenv("SNMP_COMMUNITY", "public"),
-                        ip, oid
-                    ]
-
-                process = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE
-                )
-                stdout, stderr = await process.communicate()
-
-                if process.returncode == 0 and stdout:
-                    result = stdout.decode().strip()
-                    # Фильтруем ошибки SNMP
-                    if 'No Such' in result or 'Error' in result:
-                        return None
-                    return result
-                return None
-            except Exception as e:
-                logger.error(f"SNMP GET failed for {ip} {oid}: {e}")
-                return None
 
     async def start_scan(self, task_id: str, params: dict):
         """Запуск сканирования сети по расписанию или вручную"""

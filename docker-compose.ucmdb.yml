@@ -61,8 +61,6 @@ services:
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - DEVICE_USERNAME=${DEVICE_USERNAME:-admin}
       - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
-      - TFTP_SERVER=${TFTP_SERVER}
-      - TFTP_DIR=${TFTP_DIR}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       # SNMP (поддерживаются оба режима)
       - SNMP_VERSION=${SNMP_VERSION}
@@ -115,8 +113,6 @@ services:
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - DEVICE_USERNAME=${DEVICE_USERNAME:-admin}
       - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
-      - TFTP_SERVER=${TFTP_SERVER}
-      - TFTP_DIR=${TFTP_DIR}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - SNMP_COMMUNITY=${SNMP_COMMUNITY}
       - SNMP_V3_USER=${SNMP_V3_USER}
@@ -133,26 +129,9 @@ services:
       - kontrollka_network
     command: python -m app.worker
 
-  tftp:
-    image: pghalliday/tftp:latest
-    container_name: kontrollka_tftp
-    restart: always
-    volumes:
-      - tftp_data:/var/tftpboot
-    ports:
-      - "69:69/udp"
-    networks:
-      - kontrollka_network
-    healthcheck:
-      test: [ "CMD", "pgrep", "tftpd" ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
 volumes:
   neo4j_data:
   clickhouse_data:
-  tftp_data:
 
 networks:
   kontrollka_network:

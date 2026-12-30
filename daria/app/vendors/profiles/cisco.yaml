@@ -13,5 +13,3 @@ normalize:
     - "^!.*[Ll]ast (configuration|changed)"
     - "^ntp clock-period"
     - "^\\s*!Time:"
-# SNMP-copy через TFTP (CISCO-CONFIG-COPY-MIB), требует RW-community
-config_copy: cisco

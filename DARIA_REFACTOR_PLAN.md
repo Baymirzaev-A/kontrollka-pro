@@ -49,7 +49,7 @@ daria/app/
 │   ├── interfaces.py    # IF-MIB + ifXTable, join по реальному ifIndex, enum-маппинг
 │   ├── neighbors.py     # LLDP (3-частный индекс + lldpLocPortTable), CDP (2-частный)
 │   ├── entity.py        # serial: entPhysicalClass=chassis; firmware: SoftwareRev + regex профиля
-│   └── config.py        # SSH-first (scrapli), SNMP-copy только где поддержано, нормализация + хэш
+│   └── config.py        # конфиг только по SSH (scrapli/generic), нормализация + дедуп истории
 └── services/
     └── discovery.py     # оркестратор: gather по устройствам, бюджеты времени, запись в БД
 ```
@@ -136,6 +136,7 @@ Zabbix — LLD и per-device credentials.
 - [x] `collectors/config.py`: SSH-first; SNMP-copy только Cisco — колонки исправлены по
       CISCO-CONFIG-COPY-MIB (Protocol=1, SourceFileType=2 running=3, DestFileType=3 network=1,
       Server=4, File=5, State=9, RowStatus=14 createAndGo/destroy), polling state, destroy в finally.
+      **2026-12-30: SNMP-copy и TFTP удалены полностью** — конфиг только по SSH.
 - [x] История конфигов: дедупликация подряд идущих одинаковых в `/api/devices/{id}`
       (запись истории = реальное изменение; схема ClickHouse не менялась).
 - [x] `netmiko`, `paramiko` убраны из `daria/requirements.txt`; добавлены
@@ -231,7 +232,7 @@ mgmt в сети kontrollka_network (172.18.0.101–103). Файлы лабы: `
 | pysnmp 7 «опять не взлетит» | не на критическом пути: CLI — первая и постоянная реализация |
 | Фикстуры чужие (LibreNMS, GPL), прошивки могут отличаться от наших | парсер/индексы стандартные; свои дампы с живых S5731/Eltex — финальная верификация; ZTE — только живой дамп |
 | Миграция per-device credentials трогает общее приложение | колонки nullable + fallback на env; поведение старых устройств не меняется |
-| SNMP-copy конфигов требует RW-community | SSH-first; SNMP-copy — opt-in per device |
+| SNMP-copy конфигов требует RW-community и plaintext-TFTP | **Решение 2026-12-30: SNMP-copy удалён полностью**, конфиг только по SSH (как Oxidized/RANCID); TFTP-сервис убран из compose |
 
 ## Порядок работ
 Фазы строго по номерам; внутри фазы — задачи сверху вниз. Каждая фаза заканчивается

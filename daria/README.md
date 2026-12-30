@@ -19,7 +19,7 @@ app/
 │   ├── interfaces.py   #   IF-MIB + ifXTable, join по реальному ifIndex, enum-маппинг
 │   ├── neighbors.py    #   LLDP (3-частный индекс + locPortTable), CDP (2-частный)
 │   ├── entity.py       #   serial шасси (ENTITY-MIB), firmware (sysDescr regex)
-│   └── config.py       #   SSH-first, нормализация; SNMP-copy fallback только Cisco
+│   └── config.py       #   конфиг только по SSH, нормализация по профилю
 ├── services/discovery.py  # оркестратор: gather по устройствам, бюджет 180 с на устройство
 ├── queue.py / worker.py   # Redis-очередь задач; сбор в отдельном worker-контейнере
 └── api/                   # REST: устройства, сканирование, история конфигов
@@ -53,7 +53,9 @@ ClickHouse (снапшоты + история интерфейсов), Redis (о
 
 Per-device: колонки `snmp_community`, `snmp_v3_*` в таблице `devices` (миграция автоматическая
 при старте основного приложения). NULL → fallback на env (`SNMP_COMMUNITY`, `SNMP_V3_*`).
-SSH: `DEVICE_USERNAME` / `DEVICE_PASSWORD` (env). SNMP-copy конфигов Cisco требует RW-community.
+SSH: `DEVICE_USERNAME` / `DEVICE_PASSWORD` (env). Конфиги собираются только по SSH;
+SNMP-copy (CISCO-CONFIG-COPY-MIB + TFTP) удалён 2026-12-30: RW-community и plaintext-TFTP
+не нужны, индустриальный стандарт (Oxidized/RANCID) — CLI по SSH.
 
 ## Транспорт SNMP
 
