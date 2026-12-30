@@ -61,17 +61,33 @@ async def get_device_configs(ip: str, per_page: int = 100):
 
 @router.post("/collect/{device_id}")
 async def collect_device_manual(device_id: str, background_tasks: BackgroundTasks):
+    task_id = str(uuid.uuid4())
     if INPROCESS:
         background_tasks.add_task(engine.collect_single_device, device_id)
     else:
-        await queue.enqueue({"task_id": str(uuid.uuid4()), "device_id": device_id})
-    return {"status": "started", "device_id": device_id}
+        await queue.enqueue({"task_id": task_id, "device_id": device_id})
+    return {"status": "started", "device_id": device_id, "task_id": task_id}
 
 
 @router.post("/collect-all")
 async def collect_all_devices_manual(background_tasks: BackgroundTasks):
+    task_id = str(uuid.uuid4())
     if INPROCESS:
         background_tasks.add_task(engine.collect_all_devices)
     else:
-        await queue.enqueue({"task_id": str(uuid.uuid4())})
-    return {"status": "started"}
+        await queue.enqueue({"task_id": task_id})
+    return {"status": "started", "task_id": task_id}
+
+
+@router.get("/collect-status/{device_id}")
+async def collect_status(device_id: str):
+    """Статус последнего одиночного опроса устройства и последнего глобального опроса."""
+    single_id = await queue.get_last_task_id(queue.last_device_key(device_id))
+    global_id = await queue.get_last_task_id(queue.LAST_GLOBAL_KEY)
+    single = await queue.get_status(single_id) if single_id else None
+    glob = await queue.get_status(global_id) if global_id else None
+    if single:
+        single["task_id"] = single_id
+    if glob:
+        glob["task_id"] = global_id
+    return {"single": single, "global": glob}

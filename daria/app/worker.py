@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 
-from app.queue import TASKS_KEY, get_redis, set_status
+from app.queue import TASKS_KEY, get_redis, now_iso, set_status
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -14,18 +14,21 @@ logger = logging.getLogger(__name__)
 
 async def run_task(engine, task: dict):
     task_id = task["task_id"]
-    await set_status(task_id, {"status": "running", "devices_found": 0})
+    await set_status(task_id, {"status": "running", "devices_found": 0, "started_at": now_iso()})
     try:
         device_id = task.get("device_id")
         if device_id:
-            await engine.collect_single_device(device_id)
-            await set_status(task_id, {"status": "completed", "devices_found": 1})
+            errors = await engine.collect_single_device(device_id)
+            await set_status(task_id, {"status": "completed", "devices_found": 1,
+                                       "errors": errors or {}, "finished_at": now_iso()})
         else:
-            await engine.collect_all_devices()
-            await set_status(task_id, {"status": "completed", "devices_found": -1})
+            errors = await engine.collect_all_devices()
+            await set_status(task_id, {"status": "completed", "devices_found": -1,
+                                       "errors": errors or {}, "finished_at": now_iso()})
     except Exception as e:
         logger.error(f"Task {task_id} failed: {e}")
-        await set_status(task_id, {"status": "failed", "devices_found": 0, "error": str(e)})
+        await set_status(task_id, {"status": "failed", "devices_found": 0,
+                                   "error": str(e), "finished_at": now_iso()})
 
 
 async def main():

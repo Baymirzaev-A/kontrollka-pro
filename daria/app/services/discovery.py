@@ -57,11 +57,14 @@ class DiscoveryEngine:
     async def _collect_with_budget(self, device, budget: float = 180.0):
         async with self.device_semaphore:
             try:
-                await asyncio.wait_for(self._collect_device_data(device), timeout=budget)
+                errors = await asyncio.wait_for(self._collect_device_data(device), timeout=budget)
+                return device["name"], errors or {}
             except asyncio.TimeoutError:
                 logger.error(f"Collection budget {budget}s exceeded for {device['name']} ({device['host']})")
+                return device["name"], {"collection": f"превышен бюджет сбора {budget} с"}
             except Exception as e:
                 logger.error(f"Failed to collect {device['name']}: {e}")
+                return device["name"], {"collection": str(e)}
 
     async def collect_all_devices(self):
         """Сбор данных по всем устройствам из PostgreSQL"""
@@ -76,7 +79,8 @@ class DiscoveryEngine:
         await conn.close()
 
         logger.info(f"Starting collection for {len(devices)} devices")
-        await asyncio.gather(*(self._collect_with_budget(device) for device in devices))
+        results = await asyncio.gather(*(self._collect_with_budget(device) for device in devices))
+        return {name: errors for name, errors in results if errors}
 
     async def collect_single_device(self, device_id: str):
         """Сбор данных по одному устройству"""
@@ -92,10 +96,11 @@ class DiscoveryEngine:
 
         if not device:
             logger.error(f"Device {device_id} not found")
-            return
+            return {"collection": f"устройство {device_id} не найдено"}
 
-        await self._collect_device_data(device)
+        errors = await self._collect_device_data(device)
         logger.info(f"Collected data for {device['name']}")
+        return errors
 
     async def _collect_device_data(self, device):
         ip = device["host"]
@@ -189,6 +194,7 @@ class DiscoveryEngine:
 
         if errors:
             logger.warning(f"Partial collection for {ip}: {errors}")
+        return errors
 
     async def _get_config(self, ip: str, snmp_version: str, device_type: str, vendor: str) -> str:
         """SSH-first (scrapli/generic по профилю); SNMP-copy только Cisco"""

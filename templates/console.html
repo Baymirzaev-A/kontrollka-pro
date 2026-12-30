@@ -369,6 +369,16 @@ tailwind.config = {
   </div>
 </div></div>
 
+<!-- Модалка статуса сбора -->
+<div id="collectStatusModal" class="modal"><div class="bg-dark-card border border-dark-border rounded-xl w-full max-w-lg p-6">
+  <div class="flex justify-between items-center mb-4">
+    <h3 class="text-lg font-semibold text-primary">Статус сбора данных</h3>
+    <button class="text-dark-muted hover:text-white text-xl leading-none" onclick="closeCollectStatus()">&times;</button>
+  </div>
+  <div id="collectStatusRows"><div class="loading">Загрузка…</div></div>
+  <p class="text-xs text-dark-muted mt-3">Периодический опрос всех устройств — по расписанию {{ daria_schedule }} (DARIA_SCHEDULE).</p>
+</div></div>
+
 <div id="toastContainer"></div>
 
 <script>
@@ -539,7 +549,7 @@ async function loadDeviceInfo(){
             <tr><th>Альтернативное имя</th><td>${escapeHtml(s.sysname)||'—'}</td></tr>
             <tr><th>Локация</th><td>${escapeHtml(s.location)||'—'}</td></tr>
             <tr><th>Контакты</th><td>${escapeHtml(s.contact)||'—'}</td></tr>
-            <tr><th>Последний сбор</th><td>${s.last_collected?new Date(s.last_collected).toLocaleString():'—'}</td></tr>
+            <tr><th>Последний сбор</th><td><button class="underline decoration-dotted underline-offset-2 hover:text-primary" onclick="openCollectStatus()" title="Статус опросов">${s.last_collected?new Date(s.last_collected).toLocaleString():'—'}</button></td></tr>
           </tbody></table>
           <button class="mt-4 bg-dark-card border border-dark-border text-dark-text px-4 py-2 rounded-lg text-sm hover:bg-dark-border" onclick="refreshDeviceInfo()">Обновить SNMP данные</button>
         </div>
@@ -619,6 +629,77 @@ async function refreshDeviceInfo(){
     showToast('Сбор запущен, обновим через несколько секунд','info');
     setTimeout(loadDeviceInfo,4000);
   }catch(e){ c.innerHTML=orig; showToast('Не удалось опросить SNMP','error'); }
+}
+
+// ===== СТАТУС СБОРА («Последний сбор») =====
+let collectPollTimer=null, collectSeenTask=null;
+function openCollectStatus(){
+  document.getElementById('collectStatusModal').classList.add('active');
+  loadCollectStatus();
+}
+function closeCollectStatus(){
+  document.getElementById('collectStatusModal').classList.remove('active');
+  if(collectPollTimer){ clearTimeout(collectPollTimer); collectPollTimer=null; }
+}
+function toggleCollectDetail(id){
+  const el=document.getElementById(id); if(el) el.classList.toggle('hidden');
+}
+function collectErrorDetail(errors){
+  const entries=Object.entries(errors||{});
+  if(!entries.length) return 'Нет ошибок';
+  return entries.map(([k,v])=>{
+    const text = (v && typeof v==='object')
+      ? Object.entries(v).map(([c,m])=>`${escapeHtml(c)}: ${escapeHtml(String(m))}`).join('<br>')
+      : escapeHtml(String(v));
+    return `<div class="mb-1"><b>${escapeHtml(k)}</b><br>${text}</div>`;
+  }).join('');
+}
+function renderCollectRow(title, s, kind){
+  let state='ещё не запускался', cls='text-dark-muted', detail='';
+  if(s){
+    if(s.status==='queued'||s.status==='running'){ state='В процессе…'; cls='text-yellow-400'; }
+    else if(s.status==='completed'){
+      const n=Object.keys(s.errors||{}).length;
+      state='Завершён '+(s.finished_at?new Date(s.finished_at).toLocaleString():'')+(n?` · ошибок: ${n}`:' · без ошибок');
+      cls=n?'text-yellow-400':'text-green-400';
+      detail=collectErrorDetail(s.errors);
+    } else {
+      state='Ошибка '+(s.finished_at?new Date(s.finished_at).toLocaleString():'');
+      cls='text-red-400'; detail=escapeHtml(s.error||'Неизвестная ошибка');
+    }
+  }
+  const id='collectDetail_'+kind;
+  return `<div class="border border-dark-border rounded-lg p-3 mb-2">
+    <div class="flex justify-between items-center gap-3 cursor-pointer" onclick="toggleCollectDetail('${id}')" title="Нажмите, чтобы раскрыть ошибки">
+      <span class="text-sm font-medium">${title}</span>
+      <span class="text-sm ${cls} text-right">${state}</span>
+    </div>
+    <div id="${id}" class="hidden mt-2 text-xs text-red-300 bg-dark-bg rounded p-2 max-h-48 overflow-y-auto">${detail}</div>
+    ${kind==='single'?'<button class="mt-2 bg-primary hover:bg-blue-600 text-white px-3 py-1 rounded text-xs font-medium" onclick="triggerSingleCollect()">Опросить сейчас</button>':''}
+  </div>`;
+}
+async function loadCollectStatus(){
+  const box=document.getElementById('collectStatusRows'); if(!box) return;
+  try{
+    const r=await fetch(`/api/daria/collect-status/${deviceId}`);
+    const d=await r.json();
+    box.innerHTML=renderCollectRow('Опрос этого устройства', d.single, 'single')
+                 +renderCollectRow('Периодический опрос всех устройств', d.global, 'global');
+    const running=[d.single,d.global].some(s=>s&&(s.status==='queued'||s.status==='running'));
+    if(running){ collectPollTimer=setTimeout(loadCollectStatus,2000); }
+    else if(d.single&&d.single.status==='completed'&&collectSeenTask!==d.single.task_id){
+      collectSeenTask=d.single.task_id;
+      loadDeviceInfo();
+    }
+  }catch(e){ box.innerHTML='<div class="loading">Статус недоступен</div>'; }
+}
+async function triggerSingleCollect(){
+  try{
+    const r=await fetch(`/api/device/${deviceId}/rediscover`,{method:'POST'});
+    if(!r.ok) throw new Error('fail');
+    showToast('Опрос запущен','info');
+    loadCollectStatus();
+  }catch(e){ showToast('Не удалось запустить опрос','error'); }
 }
 
 // ===== ИНТЕРФЕЙСЫ =====

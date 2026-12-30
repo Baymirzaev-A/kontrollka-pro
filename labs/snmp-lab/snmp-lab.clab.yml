@@ -1,0 +1,52 @@
+name: snmp-lab
+
+# mgmt в сети kontrollka — DARIA достаёт узлы напрямую.
+# Пароль SSH узлов = DEVICE_PASSWORD из env хоста (консоль kontrollka работает).
+mgmt:
+  network: kontrollka_network
+  ipv4-subnet: 172.18.0.0/16
+
+topology:
+  nodes:
+    spine-1:
+      kind: frr
+      image: frr-snmp:latest
+      startup-config: configs/spine-1.conf
+      daemons: [zebra]
+      binds:
+        - configs/setup-spine-1.sh:/setup.sh
+      exec:
+        - bash /setup.sh
+      env:
+        LAB_SSH_PASSWORD: ${DEVICE_PASSWORD}
+      mgmt-ipv4: 172.18.0.101
+
+    spine-2:
+      kind: frr
+      image: frr-snmp:latest
+      startup-config: configs/spine-2.conf
+      daemons: [zebra]
+      binds:
+        - configs/setup-spine-2.sh:/setup.sh
+      exec:
+        - bash /setup.sh
+      env:
+        LAB_SSH_PASSWORD: ${DEVICE_PASSWORD}
+      mgmt-ipv4: 172.18.0.102
+
+    leaf-1:
+      kind: frr
+      image: frr-snmp:latest
+      startup-config: configs/leaf-1.conf
+      daemons: [zebra]
+      binds:
+        - configs/setup-leaf-1.sh:/setup.sh
+      exec:
+        - bash /setup.sh
+      env:
+        LAB_SSH_PASSWORD: ${DEVICE_PASSWORD}
+      mgmt-ipv4: 172.18.0.103
+
+  links:
+    - endpoints: ["spine-1:eth2", "leaf-1:eth1"]
+    - endpoints: ["spine-2:eth2", "leaf-1:eth2"]

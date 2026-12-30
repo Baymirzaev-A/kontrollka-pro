@@ -1888,10 +1888,29 @@ def api_rediscover_device(device_id):
             timeout=5,
             verify = False
         )
-        return jsonify({'success': True, 'message': 'Сбор данных запущен'})
+        data = response.json() if response.ok else {}
+        return jsonify({'success': True, 'task_id': data.get('task_id'), 'message': 'Сбор данных запущен'})
     except requests.exceptions.RequestException as e:
         logger.error(f"DARIA API error: {e}")
         return jsonify({'success': False, 'error': 'DARIA service unavailable'}), 503
+
+
+@app.route('/api/daria/collect-status/<int:device_id>', methods=['GET'])
+@login_required
+def api_daria_collect_status(device_id):
+    """Статус одиночного и периодического опросов для окошка «Последний сбор»"""
+    import requests
+
+    try:
+        response = requests.get(
+            f'https://daria-api:8000/api/discovery/collect-status/{device_id}',
+            timeout=5,
+            verify=False
+        )
+        return jsonify(response.json()), response.status_code
+    except requests.exceptions.RequestException as e:
+        logger.error(f"DARIA API error: {e}")
+        return jsonify({'single': None, 'global': None, 'error': 'DARIA service unavailable'}), 503
 
 
 @app.route('/api/devices/rediscover-all', methods=['POST'])
@@ -1906,7 +1925,8 @@ def api_rediscover_all_devices():
 @app.context_processor
 def inject_daria_url():
     return {
-        'daria_api_url': os.getenv('DARIA_API_URL', 'http://daria-api:8000')
+        'daria_api_url': os.getenv('DARIA_API_URL', 'http://daria-api:8000'),
+        'daria_schedule': os.getenv('DARIA_SCHEDULE', '0 2 * * 0')
     }
 
 
